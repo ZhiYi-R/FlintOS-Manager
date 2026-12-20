@@ -8,6 +8,7 @@ public interface ICalculatorFileSystem : IAsyncDisposable
     string MountPath { get; }
     long TotalBytes { get; }
     long FreeBytes { get; }
+    bool IsReadOnly { get; }
 
     Task<IReadOnlyList<RemoteFileEntry>> ListAsync(string relativePath, CancellationToken ct = default);
     Task DownloadAsync(string relativePath, string localDestinationPath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default);

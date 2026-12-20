@@ -28,11 +28,21 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
 
     public bool Is39giiSelected => !IsPrimeSelected;
     public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } && !IsUnsupportedPrimeG2 && !IsBusy;
+    public bool CanFlashPrimeRecovery => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc } && !IsBusy;
+    public bool CanBootPrimeRam => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader } && !IsBusy;
+
+    private bool _pendingPrimeRestoreStock;
 
     partial void OnIsBusyChanged(bool value)
     {
-        if (value) ConfirmFlashVisible = false;
+        if (value)
+        {
+            ConfirmFlashVisible = false;
+            ConfirmPrimeActionVisible = false;
+        }
         OnPropertyChanged(nameof(CanFlash39gii));
+        OnPropertyChanged(nameof(CanFlashPrimeRecovery));
+        OnPropertyChanged(nameof(CanBootPrimeRam));
     }
 
     // HP 39GII fields
@@ -44,10 +54,15 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [ObservableProperty] private bool _rebootAfterFlash = true;
     [ObservableProperty] private bool _confirmFlashVisible;
 
-    // HP Prime Rev.C bundler fields
-    [ObservableProperty] private string _primeStockDir = string.Empty;
+    // HP Prime Rev.C fields
+    [ObservableProperty] private string _primeLoaderPath = string.Empty;
     [ObservableProperty] private string _primeCustomPayloadPath = string.Empty;
+    [ObservableProperty] private bool _primeRebootAfterFlash = true;
+    [ObservableProperty] private bool _confirmPrimeActionVisible;
+    [ObservableProperty] private string _confirmPrimePrompt = string.Empty;
+    [ObservableProperty] private string _primeStockDir = string.Empty;
     [ObservableProperty] private string _primeOutputDir;
+    [ObservableProperty] private bool _primeCreateZip = true;
 
     [ObservableProperty] private bool _hasProgress;
     [ObservableProperty] private double _progressPercent;
@@ -66,9 +81,12 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
 
         _osLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii-OSLoader.sb") ?? string.Empty;
         _systemPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii.sys") ?? string.Empty;
+        _primeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("PRIME_OS.ROM") ?? string.Empty;
+        _primeCustomPayloadPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? string.Empty;
         _primeOutputDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "FlintOS-PrimeBundle");
+        BundleResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasBundleResults));
     }
 
     partial void OnIsPrimeSelectedChanged(bool value) => OnPropertyChanged(nameof(Is39giiSelected));
@@ -86,7 +104,10 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
             IsPrimeSelected = false;
         }
         ConfirmFlashVisible = false;
+        ConfirmPrimeActionVisible = false;
         OnPropertyChanged(nameof(CanFlash39gii));
+        OnPropertyChanged(nameof(CanFlashPrimeRecovery));
+        OnPropertyChanged(nameof(CanBootPrimeRam));
     }
 
     public void UpdateProgress(FlashOperationProgress p)
@@ -166,6 +187,20 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     }
 
     [RelayCommand]
+    private async Task BrowsePrimeLoaderAsync()
+    {
+        string? file = await _picker.PickOpenFileAsync("PRIME_OS.ROM", ["rom", "bin"]).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(file)) PrimeLoaderPath = file;
+    }
+
+    [RelayCommand]
+    private async Task BrowsePrimeStockZipAsync()
+    {
+        string? file = await _picker.PickOpenFileAsync(L.StockDir, ["zip"]).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(file)) PrimeStockDir = file;
+    }
+
+    [RelayCommand]
     private async Task BrowsePrimeStockDirAsync()
     {
         string? folder = await _picker.PickFolderAsync(L.StockDir).ConfigureAwait(true);
@@ -175,8 +210,80 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [RelayCommand]
     private async Task BrowsePrimePayloadAsync()
     {
-        string? file = await _picker.PickOpenFileAsync(L.CustomPayload, ["bin", "rom"]).ConfigureAwait(true);
+        string? file = await _picker.PickOpenFileAsync("FLINTOS.ROM", ["rom", "bin"]).ConfigureAwait(true);
         if (!string.IsNullOrEmpty(file)) PrimeCustomPayloadPath = file;
+    }
+
+    [RelayCommand]
+    private void AutoFillPrimeBuild()
+    {
+        PrimeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("PRIME_OS.ROM") ?? PrimeLoaderPath;
+        PrimeCustomPayloadPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? PrimeCustomPayloadPath;
+        _log.Info("Flash", "Loaded local HP Prime Rev.C build paths.");
+    }
+
+    [RelayCommand]
+    private void RequestPrimeFlashLoader()
+    {
+        if (!CanFlashPrimeRecovery) return;
+        _pendingPrimeRestoreStock = false;
+        ConfirmPrimePrompt = L.ConfirmPrimeFlashPrompt;
+        ConfirmPrimeActionVisible = true;
+    }
+
+    [RelayCommand]
+    private void RequestPrimeRestoreStock()
+    {
+        if (!CanFlashPrimeRecovery) return;
+        _pendingPrimeRestoreStock = true;
+        ConfirmPrimePrompt = L.ConfirmPrimeRestorePrompt;
+        ConfirmPrimeActionVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelPrimeAction() => ConfirmPrimeActionVisible = false;
+
+    [RelayCommand]
+    private async Task ConfirmPrimeActionAsync()
+    {
+        ConfirmPrimeActionVisible = false;
+        if (Device is null || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        var spec = new FirmwarePackageSpec(
+            CalculatorModel.HpPrimeRevC,
+            Array.Empty<FirmwareImageItem>(),
+            BootLoaderToRamFirst: false,
+            RebootAfterFlash: PrimeRebootAfterFlash,
+            StockFirmwareDirectory: _pendingPrimeRestoreStock ? PrimeStockDir : null,
+            Stage2LoaderPath: _pendingPrimeRestoreStock ? null : PrimeLoaderPath,
+            RestoreStockFromSource: _pendingPrimeRestoreStock);
+
+        HasProgress = true;
+        ProgressPercent = 0;
+        string opName = _pendingPrimeRestoreStock ? L.RestoreStock : L.FlashLoader;
+        await RunOperation(opName, async (progress, ct) =>
+        {
+            var res = await backend.FlashFirmwareAsync(Device, spec, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BootPrimeRamAsync()
+    {
+        if (!CanBootPrimeRam || Device is null || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        HasProgress = true;
+        ProgressPercent = 0;
+        await RunOperation(L.BootRam, async (progress, ct) =>
+        {
+            var res = await backend.BootRamLoaderAsync(Device, PrimeCustomPayloadPath, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -193,6 +300,10 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         var backend = _deviceManager.GetBackend(CalculatorModel.HpPrimeRevC);
         if (backend is null) return;
 
+        string? outZip = PrimeCreateZip && !string.IsNullOrWhiteSpace(PrimeOutputDir)
+            ? Path.Combine(PrimeOutputDir, "FlintOS-Prime-RevC-Bundle.zip")
+            : null;
+
         var spec = new FirmwarePackageSpec(
             CalculatorModel.HpPrimeRevC,
             Array.Empty<FirmwareImageItem>(),
@@ -200,8 +311,12 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
             RebootAfterFlash: false,
             StockFirmwareDirectory: PrimeStockDir,
             CustomPayloadPath: string.IsNullOrWhiteSpace(PrimeCustomPayloadPath) ? null : PrimeCustomPayloadPath,
-            OutputDirectory: PrimeOutputDir);
+            OutputDirectory: PrimeOutputDir,
+            Stage2LoaderPath: string.IsNullOrWhiteSpace(PrimeLoaderPath) ? null : PrimeLoaderPath,
+            OutputZipPath: outZip);
 
+        HasProgress = true;
+        ProgressPercent = 0;
         await RunOperation(L.StageBundle, async (progress, ct) =>
         {
             var res = await backend.BundleFirmwareAsync(spec, progress, ct).ConfigureAwait(true);

@@ -12,6 +12,7 @@ public sealed class MountedDirectoryFileSystem : ICalculatorFileSystem
 
     public string RootLabel { get; }
     public string MountPath => _rootFullPath;
+    public bool IsReadOnly => false;
 
     public long TotalBytes
     {

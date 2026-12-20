@@ -30,9 +30,16 @@ public sealed partial class FileManagerViewModel : PageViewModelBase
 
     [ObservableProperty] private DeviceDescriptor? _device;
     [ObservableProperty] private bool _isConnected;
+    [ObservableProperty] private bool _isReadOnlyFs;
     [ObservableProperty] private bool _canSwitchToMsc;
     public bool ShowHeaderSwitchMsc => CanSwitchToMsc && IsConnected;
-    partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(ShowHeaderSwitchMsc));
+    public bool CanModifyFiles => IsConnected && !IsReadOnlyFs;
+    partial void OnIsConnectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowHeaderSwitchMsc));
+        OnPropertyChanged(nameof(CanModifyFiles));
+    }
+    partial void OnIsReadOnlyFsChanged(bool value) => OnPropertyChanged(nameof(CanModifyFiles));
     partial void OnCanSwitchToMscChanged(bool value) => OnPropertyChanged(nameof(ShowHeaderSwitchMsc));
     [ObservableProperty] private string _currentPath = "/";
     [ObservableProperty] private string _spaceText = string.Empty;
@@ -76,6 +83,7 @@ public sealed partial class FileManagerViewModel : PageViewModelBase
         ConfirmDeleteVisible = false;
         IsNamePromptVisible = false;
         IsConnected = false;
+        IsReadOnlyFs = false;
         CanSwitchToMsc = device?.HasCapability(DeviceCapabilities.SwitchToMsc) == true;
         SpaceText = string.Empty;
         UsedSpacePercent = 0;
@@ -91,6 +99,7 @@ public sealed partial class FileManagerViewModel : PageViewModelBase
         try
         {
             _fs = await backend.OpenFileSystemAsync(device).ConfigureAwait(true);
+            IsReadOnlyFs = _fs.IsReadOnly;
             IsConnected = true;
             await ReloadAsync().ConfigureAwait(true);
         }
@@ -276,6 +285,7 @@ public sealed partial class FileManagerViewModel : PageViewModelBase
             await _fs.DisposeAsync().ConfigureAwait(true);
             _fs = null;
             IsConnected = false;
+            IsReadOnlyFs = false;
             SpaceText = string.Empty;
             Entries.Clear();
             _log.Info("Files", "Device ejected.");

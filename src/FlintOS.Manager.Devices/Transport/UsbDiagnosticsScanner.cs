@@ -68,12 +68,55 @@ public sealed class UsbDiagnosticsScanner
     public static string DescribeKnownVidPid(ushort vid, ushort pid) => (vid, pid) switch
     {
         (0x066F, 0x3770) => "HP 39GII STMP3770 BootROM HID",
-        (0xCAFE, 0x4003) => "FlintOS / ExistOS USB CDC+MSC",
+        (0xCAFE, 0x4003) => "FlintOS / ExistOS USB",
         (0x03F0, 0x0441) => "HP Prime G1 (FW < 8151 / Recovery)",
         (0x03F0, 0x1541) => "HP Prime G1 (FW >= 8151, Rev.A/C)",
         (0x03F0, 0x2441) => "HP Prime G2 (i.MX6ULL - Unsupported)",
         _ => "-",
     };
+
+    private static string DescribeUsbInterfaces(ushort vid, ushort pid, string devDir)
+    {
+        string devName = Path.GetFileName(devDir);
+        string prefix = devName + ":";
+        string usbRoot = Path.GetDirectoryName(devDir) ?? "/sys/bus/usb/devices";
+        bool hasMscBot = false;
+        bool hasFls2 = false;
+        bool hasCdc = false;
+
+        if (Directory.Exists(usbRoot))
+        {
+            foreach (string child in Directory.EnumerateDirectories(usbRoot))
+            {
+                if (!Path.GetFileName(child).StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                if (TryReadHexByte(Path.Combine(child, "bInterfaceClass"), out byte cls) &&
+                    TryReadHexByte(Path.Combine(child, "bInterfaceSubClass"), out byte sub) &&
+                    TryReadHexByte(Path.Combine(child, "bInterfaceProtocol"), out byte proto))
+                {
+                    if ((cls, sub, proto) == (0x08, 0x06, 0x50)) hasMscBot = true;
+                    if ((cls, sub, proto) == (0xFF, 0xF1, 0x01)) hasFls2 = true;
+                    if ((cls, sub, proto) == (0x02, 0x02, 0x01)) hasCdc = true;
+                }
+            }
+        }
+
+        if (vid == 0x03F0 && pid == 0x0441 && hasMscBot)
+        {
+            return "HP Prime G1 BXCBOOT0 Recovery (MSC BOT)";
+        }
+        if (vid == 0xCAFE && pid == 0x4003)
+        {
+            if (hasFls2) return "HP Prime Rev.C FlintOS Stage-2 (FLS2)";
+            if (hasCdc) return "HP 39GII FlintOS / ExistOS USB CDC+MSC";
+        }
+        return DescribeKnownVidPid(vid, pid);
+    }
+
+    private static bool TryReadHexByte(string path, out byte value) =>
+        byte.TryParse(ReadSmallFile(path), System.Globalization.NumberStyles.HexNumber, null, out value);
 
     private static void ScanLinuxSysfsUsb(List<UsbDiagnosticEntry> entries, CancellationToken ct)
     {
@@ -101,10 +144,17 @@ public sealed class UsbDiagnosticsScanner
                 continue;
             }
 
-            string match = DescribeKnownVidPid(vid, pid);
+            string match = DescribeUsbInterfaces(vid, pid, dir);
             string mfg = ReadSmallFile(Path.Combine(dir, "manufacturer"));
             string prod = ReadSmallFile(Path.Combine(dir, "product"));
             string serial = ReadSmallFile(Path.Combine(dir, "serial"));
+            string busStr = ReadSmallFile(Path.Combine(dir, "busnum"));
+            string devStr = ReadSmallFile(Path.Combine(dir, "devnum"));
+            bool hasAccess = true;
+            if (int.TryParse(busStr, out int busnum) && int.TryParse(devStr, out int devnum))
+            {
+                hasAccess = CheckReadAccess($"/dev/bus/usb/{busnum:D3}/{devnum:D3}");
+            }
 
             entries.Add(new UsbDiagnosticEntry(
                 Transport: "USB",
@@ -115,7 +165,7 @@ public sealed class UsbDiagnosticsScanner
                 SerialNumber: serial,
                 MatchDescription: match,
                 Path: dir,
-                HasAccess: true));
+                HasAccess: hasAccess));
         }
     }
 

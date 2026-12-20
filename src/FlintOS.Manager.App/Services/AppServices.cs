@@ -116,7 +116,7 @@ public sealed partial class LocalizationService : ObservableObject
     public string ColStartPage => T("起始页", "Start Page");
     public string ColSize => T("容量", "Size");
     public string ColAccess => T("属性", "Access");
-    public string OfflineHints => "39GII: ON+C / ON+F5   ·   Prime: Symb+Reset";
+    public string OfflineHints => "39GII: ON+C / ON+F5   ·   Prime: Symb+Reset / Stage-2";
 
     // Backup
     public string StartBackup => T("开始备份", "Start Backup");
@@ -142,9 +142,18 @@ public sealed partial class LocalizationService : ObservableObject
     public string RebootAfterFlash => T("烧录后重启", "Reboot after flash");
     public string ConfirmFlashPrompt => T("确认写入选中镜像？", "Write selected images to Flash?");
     public string PrimeG2Warning => T("HP Prime G2 (i.MX6ULL) 不兼容 G1 固件", "HP Prime G2 (i.MX6ULL) is incompatible with G1 firmware");
-    public string StockDir => T("官方固件目录", "Stock Firmware");
+    public string StockDir => T("官方固件", "Stock Firmware");
     public string CustomPayload => T("自定义载荷", "Custom Payload");
-    public string StageBundle => T("生成暂存包", "Stage Bundle");
+    public string StageBundle => T("生成双启动包", "Build Bundle");
+    public string ZipFile => T("ZIP", "ZIP");
+    public string Folder => T("目录", "Dir");
+    public string CreateZip => T("输出 ZIP", "Create ZIP");
+    public string FlashLoader => T("刷入 Loader", "Flash Loader");
+    public string RestoreStock => T("恢复官方 OS", "Restore Stock");
+    public string BootRam => T("RAM 启动", "RAM Boot");
+    public string ConfirmPrimeFlashPrompt => T("确认将 PRIME_OS.ROM 写入 1 MiB 槽位？", "Write PRIME_OS.ROM to the 1 MiB slot?");
+    public string ConfirmPrimeRestorePrompt => T("确认从官方固件恢复 PRIME_OS.ROM？", "Restore stock PRIME_OS.ROM from source?");
+    public string ReadOnlyBadge => T("只读", "RO");
 
     // Files
     public string SwitchToMsc => T("切换至 MSC", "Switch to MSC");

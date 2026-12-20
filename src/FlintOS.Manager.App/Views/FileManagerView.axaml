@@ -8,12 +8,15 @@
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
       <TextBlock Grid.Column="0" Classes="PageTitle" Text="{Binding L.NavFiles}" VerticalAlignment="Center" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsConnected}">
+        <Border CornerRadius="4" Padding="6,1" Background="{DynamicResource SemiColorFill0}" IsVisible="{Binding IsReadOnlyFs}">
+          <TextBlock Classes="Mono Muted" FontSize="11" Text="{Binding L.ReadOnlyBadge}" />
+        </Border>
         <ProgressBar Width="96" Height="4" Minimum="0" Maximum="100" Value="{Binding UsedSpacePercent}" VerticalAlignment="Center" />
         <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding SpaceText}" VerticalAlignment="Center" />
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
         <Button Content="{Binding L.SwitchToMsc}" Command="{Binding SwitchToMscCommand}" Theme="{DynamicResource OutlineButton}" IsVisible="{Binding ShowHeaderSwitchMsc}" />
-        <Button Content="{Binding L.Eject}" Command="{Binding EjectCommand}" Theme="{DynamicResource OutlineButton}" IsVisible="{Binding IsConnected}" />
+        <Button Content="{Binding L.Eject}" Command="{Binding EjectCommand}" Theme="{DynamicResource OutlineButton}" IsVisible="{Binding CanModifyFiles}" />
       </StackPanel>
     </Grid>
 
@@ -42,13 +45,13 @@
             <Button Content="{Binding L.Up}" Command="{Binding GoUpCommand}" Classes="Ghost" Padding="8,5" />
             <Button Content="{Binding L.Open}" Command="{Binding EnterSelectedDirectoryCommand}" Classes="Ghost" Padding="8,5" />
             <Button Content="{Binding L.Refresh}" Command="{Binding ReloadCommand}" Classes="Ghost" Padding="8,5" />
-            <Button Content="{Binding L.NewFolder}" Command="{Binding ShowNewFolderPromptCommand}" Classes="Ghost" Padding="8,5" />
-            <Button Content="{Binding L.Rename}" Command="{Binding ShowRenamePromptCommand}" Classes="Ghost" Padding="8,5" />
-            <Button Content="{Binding L.Delete}" Command="{Binding RequestDeleteCommand}" Classes="Ghost" Padding="8,5" />
+            <Button Content="{Binding L.NewFolder}" Command="{Binding ShowNewFolderPromptCommand}" Classes="Ghost" Padding="8,5" IsVisible="{Binding CanModifyFiles}" />
+            <Button Content="{Binding L.Rename}" Command="{Binding ShowRenamePromptCommand}" Classes="Ghost" Padding="8,5" IsVisible="{Binding CanModifyFiles}" />
+            <Button Content="{Binding L.Delete}" Command="{Binding RequestDeleteCommand}" Classes="Ghost" Padding="8,5" IsVisible="{Binding CanModifyFiles}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button Content="{Binding L.Download}" Command="{Binding DownloadSelectedCommand}" Theme="{DynamicResource OutlineButton}" Padding="10,5" />
-            <Button Content="{Binding L.Upload}" Command="{Binding UploadFileCommand}" Classes="PrimaryAction" Padding="12,5" />
+            <Button Content="{Binding L.Upload}" Command="{Binding UploadFileCommand}" Classes="PrimaryAction" Padding="12,5" IsVisible="{Binding CanModifyFiles}" />
           </StackPanel>
         </Grid>
 

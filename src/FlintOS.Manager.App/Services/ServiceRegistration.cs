@@ -14,6 +14,7 @@ public static class ServiceRegistration
         services.AddSingleton<IOperationLogService, OperationLogService>();
         services.AddSingleton<IBackupArchiveService, BackupArchiveService>();
         services.AddSingleton<IHidTransport, HidSharpTransport>();
+        services.AddSingleton<IUsbBulkTransport, LinuxUsbDevFsTransport>();
         services.AddSingleton<IBlockEdbTransportFactory, PlatformBlockEdbTransportFactory>();
         services.AddSingleton<UsbDiagnosticsScanner>();
 

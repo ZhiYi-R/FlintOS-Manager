@@ -8,4 +8,6 @@ public enum DeviceConnectionMode
     MassStorage = 3,
     PrimeNormalHid = 4,
     PrimeRecoveryHid = 5,
+    PrimeRecoveryMsc = 6,
+    PrimeStage2Loader = 7,
 }

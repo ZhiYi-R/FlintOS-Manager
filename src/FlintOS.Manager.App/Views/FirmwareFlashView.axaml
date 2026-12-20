@@ -64,44 +64,92 @@
         </StackPanel>
       </Border>
 
-      <!-- HP Prime Rev.C Form -->
-      <Border Classes="Card" IsVisible="{Binding IsPrimeSelected}">
-        <StackPanel Spacing="16">
-          <Grid ColumnDefinitions="116,*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="10">
-            <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.StockDir}" />
-            <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeStockDir}" ToolTip.Tip="{Binding PrimeStockDir}" MinWidth="0" />
-            <Button Grid.Row="0" Grid.Column="2" Content="{Binding L.Browse}" Command="{Binding BrowsePrimeStockDirCommand}" MinWidth="68" />
+      <!-- HP Prime Rev.C: Recovery Flash & Stage-2 RAM Boot -->
+      <StackPanel Spacing="16" IsVisible="{Binding IsPrimeSelected}">
+        <Border Classes="Card">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="120,*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="10">
+              <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="PRIME_OS.ROM" />
+              <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeLoaderPath}" ToolTip.Tip="{Binding PrimeLoaderPath}" Watermark="Stage-2 (≤ 1 MiB)" MinWidth="0" />
+              <Button Grid.Row="0" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimeLoaderCommand}" MinWidth="68" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.CustomPayload}" />
-            <TextBox Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding PrimeCustomPayloadPath}" ToolTip.Tip="{Binding PrimeCustomPayloadPath}" Watermark=".bin / .rom" MinWidth="0" />
-            <Button Grid.Row="1" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimePayloadCommand}" MinWidth="68" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="FLINTOS.ROM" />
+              <TextBox Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding PrimeCustomPayloadPath}" ToolTip.Tip="{Binding PrimeCustomPayloadPath}" Watermark="Stage-3 (.rom)" MinWidth="0" />
+              <Button Grid.Row="1" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimePayloadCommand}" MinWidth="68" />
+            </Grid>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.OutputDirectory}" />
-            <TextBox Grid.Row="2" Grid.Column="1" Classes="Mono" Text="{Binding PrimeOutputDir}" ToolTip.Tip="{Binding PrimeOutputDir}" MinWidth="0" />
-            <Button Grid.Row="2" Grid.Column="2" Content="{Binding L.Browse}" Command="{Binding BrowsePrimeOutputDirCommand}" MinWidth="68" />
-          </Grid>
+            <CheckBox Content="{Binding L.RebootAfterFlash}" IsChecked="{Binding PrimeRebootAfterFlash}" />
 
-          <Grid ColumnDefinitions="*,Auto">
-            <Button Grid.Column="1"
-                    Content="{Binding L.StageBundle}"
-                    Command="{Binding StagePrimeBundleCommand}"
-                    Classes="PrimaryAction" />
-          </Grid>
+            <Border Classes="BannerWarn" IsVisible="{Binding ConfirmPrimeActionVisible}">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="{Binding ConfirmPrimePrompt}" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmPrimeActionCommand}" Classes="PrimaryAction" />
+                <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelPrimeActionCommand}" Classes="Ghost" />
+              </Grid>
+            </Border>
 
-          <Border BorderBrush="{DynamicResource SemiColorBorder}"
-                  BorderThickness="0,1,0,0"
-                  Padding="0,12,0,0"
-                  IsVisible="{Binding HasBundleResults}">
-            <ItemsControl ItemsSource="{Binding BundleResults}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <TextBlock Classes="MonoLog" Foreground="{DynamicResource SemiColorText1}" Text="{Binding}" Margin="0,2" TextTrimming="CharacterEllipsis" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Border>
-        </StackPanel>
-      </Border>
+            <StackPanel Spacing="6" IsVisible="{Binding HasProgress}">
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6" />
+              <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding ProgressDetail}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Button Grid.Column="0" Content="{Binding L.FillLocalBuild}" Command="{Binding AutoFillPrimeBuildCommand}" Classes="Ghost" Padding="0,5" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button Content="{Binding L.BootRam}"
+                        Command="{Binding BootPrimeRamCommand}"
+                        IsEnabled="{Binding CanBootPrimeRam}"
+                        Theme="{DynamicResource OutlineButton}" />
+                <Button Content="{Binding L.RestoreStock}"
+                        Command="{Binding RequestPrimeRestoreStockCommand}"
+                        IsEnabled="{Binding CanFlashPrimeRecovery}"
+                        Theme="{DynamicResource OutlineButton}" />
+                <Button Content="{Binding L.FlashLoader}"
+                        Command="{Binding RequestPrimeFlashLoaderCommand}"
+                        IsEnabled="{Binding CanFlashPrimeRecovery}"
+                        Classes="PrimaryAction" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Dual-Boot Firmware Bundler -->
+        <Border Classes="Card">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="120,*,Auto,Auto" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="8">
+              <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.StockDir}" />
+              <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeStockDir}" ToolTip.Tip="{Binding PrimeStockDir}" Watermark=".zip / dir" MinWidth="0" />
+              <Button Grid.Row="0" Grid.Column="2" Content="{Binding L.ZipFile}" Command="{Binding BrowsePrimeStockZipCommand}" MinWidth="56" />
+              <Button Grid.Row="0" Grid.Column="3" Content="{Binding L.Folder}" Command="{Binding BrowsePrimeStockDirCommand}" MinWidth="56" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.OutputDirectory}" />
+              <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="Mono" Text="{Binding PrimeOutputDir}" ToolTip.Tip="{Binding PrimeOutputDir}" MinWidth="0" />
+              <Button Grid.Row="1" Grid.Column="3" Content="{Binding L.Browse}" Command="{Binding BrowsePrimeOutputDirCommand}" MinWidth="56" />
+            </Grid>
+
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <CheckBox Grid.Column="0" Content="{Binding L.CreateZip}" IsChecked="{Binding PrimeCreateZip}" VerticalAlignment="Center" />
+              <Button Grid.Column="2"
+                      Content="{Binding L.StageBundle}"
+                      Command="{Binding StagePrimeBundleCommand}"
+                      Classes="PrimaryAction" />
+            </Grid>
+
+            <Border BorderBrush="{DynamicResource SemiColorBorder}"
+                    BorderThickness="0,1,0,0"
+                    Padding="0,12,0,0"
+                    IsVisible="{Binding HasBundleResults}">
+              <ItemsControl ItemsSource="{Binding BundleResults}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Classes="MonoLog" Foreground="{DynamicResource SemiColorText1}" Text="{Binding}" Margin="0,2" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

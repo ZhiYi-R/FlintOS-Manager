@@ -43,12 +43,13 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
     [ObservableProperty] private double _progressPercent;
     [ObservableProperty] private string _telemetryText = string.Empty;
     [ObservableProperty] private bool _isRawSupported;
+    [ObservableProperty] private bool _isRestoreSupported;
     [ObservableProperty] private bool _canBackup;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _showRamLoaderRow;
 
     public bool CanStartBackupNow => CanBackup && !IsBusy;
-    public bool CanRestoreNow => IsRawSupported && !IsBusy && SelectedArchive is not null;
+    public bool CanRestoreNow => IsRestoreSupported && !IsBusy && SelectedArchive is not null;
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -83,6 +84,7 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
     {
         Device = device;
         IsRawSupported = device?.HasCapability(DeviceCapabilities.BackupRawFlash) == true;
+        IsRestoreSupported = device?.HasCapability(DeviceCapabilities.RestoreRawFlash) == true;
         bool isLogical = device?.HasCapability(DeviceCapabilities.BackupLogical) == true;
         CanBackup = IsRawSupported || isLogical;
         ShowRamLoaderRow = device?.Model == CalculatorModel.Hp39gii && device.Mode == DeviceConnectionMode.BootRomHid;
@@ -104,6 +106,7 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
     private static string LocalizeStage(string stage) => stage switch
     {
         "Backup NAND" => "备份 NAND",
+        "Backup Prime NAND" => "备份 Prime NAND",
         "Restore NAND" => "还原 NAND",
         "BootROM HID" => "RAM 引导",
         "Wait EDB" => "等待 EDB",

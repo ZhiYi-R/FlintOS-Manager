@@ -6,11 +6,11 @@
 SUBSYSTEM=="usb", ATTRS{idVendor}=="066f", ATTRS{idProduct}=="3770", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
 KERNEL=="hidraw*", ATTRS{idVendor}=="066f", ATTRS{idProduct}=="3770", MODE="0666"
 
-# FlintOS / ExistOS USB CDC + MSC (OSLoader EDB and Data MSC)
+# FlintOS / ExistOS USB (HP 39GII CDC+MSC and HP Prime Rev.C Stage-2 FLS2)
 SUBSYSTEM=="usb", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4003", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
 
-# HP Prime G1 (Rev.A / Rev.C) firmware < 8151 and Recovery HID
-SUBSYSTEM=="usb", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="0441", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+# HP Prime G1 (Rev.A / Rev.C) firmware < 8151 and BXCBOOT0 Recovery (MSC/HID)
+SUBSYSTEM=="usb", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="0441", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1", ENV{UDISKS_IGNORE}="1"
 KERNEL=="hidraw*", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="0441", MODE="0666"
 
 # HP Prime G1 (Rev.A / Rev.C) firmware >= 8151 HID

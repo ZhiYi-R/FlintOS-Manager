@@ -64,7 +64,7 @@
                     Command="{Binding RequestRestoreConfirmationCommand}"
                     Theme="{DynamicResource OutlineButton}"
                     IsEnabled="{Binding CanRestoreNow}"
-                    IsVisible="{Binding IsRawSupported}"
+                    IsVisible="{Binding IsRestoreSupported}"
                     Margin="4,0,0,0" />
           </StackPanel>
         </Grid>

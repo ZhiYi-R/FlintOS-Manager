@@ -49,6 +49,8 @@ public static class FormatHelpers
         DeviceConnectionMode.MassStorage => "USB MSC",
         DeviceConnectionMode.PrimeNormalHid => "Prime HID",
         DeviceConnectionMode.PrimeRecoveryHid => "Recovery HID",
+        DeviceConnectionMode.PrimeRecoveryMsc => "Recovery MSC",
+        DeviceConnectionMode.PrimeStage2Loader => "Stage-2 FLS2",
         _ => "Unknown",
     };
 
@@ -65,8 +67,10 @@ public static class FormatHelpers
         [
             Path.Combine("/home/zhiyi-r/Workspace/OpenSource/ExistOS-For-HP39GII/build/hp39gii/Bootloader", fileName),
             Path.Combine("/home/zhiyi-r/Workspace/OpenSource/ExistOS-For-HP39GII/build/hp39gii/System", fileName),
+            Path.Combine("/home/zhiyi-r/Workspace/OpenSource/ExistOS-For-HP39GII/build/Prime/RevC", fileName),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ExistOS-For-HP39GII", "build", "hp39gii", "Bootloader", fileName)),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ExistOS-For-HP39GII", "build", "hp39gii", "System", fileName)),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ExistOS-For-HP39GII", "build", "Prime", "RevC", fileName)),
         ];
 
         return candidates.FirstOrDefault(File.Exists);

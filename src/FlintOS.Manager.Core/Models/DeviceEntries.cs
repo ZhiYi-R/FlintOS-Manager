@@ -21,7 +21,10 @@ public sealed record FirmwarePackageSpec(
     bool RebootAfterFlash,
     string? StockFirmwareDirectory = null,
     string? CustomPayloadPath = null,
-    string? OutputDirectory = null);
+    string? OutputDirectory = null,
+    string? Stage2LoaderPath = null,
+    string? OutputZipPath = null,
+    bool RestoreStockFromSource = false);
 
 public sealed record PrimeBundleResult(
     bool Success,

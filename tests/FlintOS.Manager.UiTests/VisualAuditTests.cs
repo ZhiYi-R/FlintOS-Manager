@@ -11,6 +11,7 @@ using FlintOS.Manager.App.Views;
 using FlintOS.Manager.Core.Models;
 using FlintOS.Manager.Core.Services;
 using FlintOS.Manager.Devices.Hp39gii;
+using FlintOS.Manager.Devices.HpPrime;
 using FlintOS.Manager.Devices.Transport;
 using Xunit;
 
@@ -73,6 +74,32 @@ public sealed class VisualAuditTests
         DeviceCapabilities.BackupLogical | DeviceCapabilities.BundleFirmware | DeviceCapabilities.DiagnosticProbe,
         "Prime HID");
 
+    private static readonly DeviceDescriptor DevPrimeStage2 = new(
+        "hpprime-stage2:/dev/bus/usb/001/030",
+        CalculatorModel.HpPrimeRevC,
+        DeviceConnectionMode.PrimeStage2Loader,
+        "HP Prime Rev.C (Stage-2 FLS2)",
+        0xCAFE,
+        0x4003,
+        "/dev/bus/usb/001/030",
+        null,
+        "FLINT-PRIME-S2",
+        DeviceCapabilities.BootRamLoader | DeviceCapabilities.BackupRawFlash | DeviceCapabilities.BundleFirmware | DeviceCapabilities.ManageFiles | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
+        "FlintOS Stage-2 Loader");
+
+    private static readonly DeviceDescriptor DevPrimeRecovery = new(
+        "hpprime-rec:/dev/bus/usb/001/031",
+        CalculatorModel.HpPrimeRevC,
+        DeviceConnectionMode.PrimeRecoveryMsc,
+        "HP Prime Rev.C (BXCBOOT0 Recovery)",
+        0x03F0,
+        0x0441,
+        "/dev/bus/usb/001/031",
+        null,
+        null,
+        DeviceCapabilities.FlashFlintOs | DeviceCapabilities.BundleFirmware | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
+        "BXCBOOT0 recovery");
+
     [AvaloniaFact]
     public void CaptureAndVerifyAllPages()
     {
@@ -96,6 +123,8 @@ public sealed class VisualAuditTests
         vm.Devices.Add(Dev39Rom);
         vm.Devices.Add(Dev39Msc);
         vm.Devices.Add(DevPrime);
+        vm.Devices.Add(DevPrimeStage2);
+        vm.Devices.Add(DevPrimeRecovery);
 
         // 02: Overview connected 39GII EDB
         vm.SelectedDevice = Dev39Edb;
@@ -133,16 +162,31 @@ public sealed class VisualAuditTests
         CaptureAndAssertNoClipping(window, "05_flash_39gii_light_1120.png");
         vm.FlashVm.ConfirmFlashVisible = false;
 
-        // 06: Flash Prime Rev.C form + staged files
-        vm.SelectedDevice = DevPrime;
+        // 06: Flash Prime Rev.C (Recovery mode, dual-boot bundler + staged results)
+        vm.SelectedDevice = DevPrimeRecovery;
         SelectNav(vm, "flash");
-        vm.FlashVm.PrimeStockDir = "/home/zhiyi-r/HP-Prime-G1-Stock";
-        vm.FlashVm.PrimeCustomPayloadPath = "/home/zhiyi-r/FlintOS-hpprime-g1.bin";
+        vm.FlashVm.PrimeLoaderPath = "/home/zhiyi-r/FlintOS/build/Prime/RevC/PRIME_OS.ROM";
+        vm.FlashVm.PrimeCustomPayloadPath = "/home/zhiyi-r/FlintOS/build/Prime/RevC/FLINTOS.ROM";
+        vm.FlashVm.PrimeStockDir = "/home/zhiyi-r/HP-Prime-G1-Stock.zip";
         vm.FlashVm.BundleResults.Clear();
-        vm.FlashVm.BundleResults.Add("BXCBOOT0.BIN (262144 B, sha256:9f8e7d6c5b4a)");
-        vm.FlashVm.BundleResults.Add("PRIME_OS.ROM (8388608 B, sha256:1a2b3c4d5e6f)");
-        vm.FlashVm.BundleResults.Add("FlintOS-hpprime-g1.bin [payload] (524288 B, sha256:aa55cc33ee11)");
+        vm.FlashVm.BundleResults.Add("PRIME_OS.ROM (1048576 B, entry=0x31C00020, md5=9f8e7d6c5b4a)");
+        vm.FlashVm.BundleResults.Add("PRIME_APP.DAT (16777216 B, md5=1a2b3c4d5e6f)");
+        vm.FlashVm.BundleResults.Add("  ::FLINTOS.ROM (524288 B, entry=0x30000020, sha256=aa55cc33ee11)");
         CaptureAndAssertNoClipping(window, "06_flash_prime_light_1120.png");
+
+        // 06b: Prime Stage-2 Overview, Backup (Restore hidden), and read-only Files
+        vm.SelectedDevice = DevPrimeStage2;
+        SelectNav(vm, "overview");
+        CaptureAndAssertNoClipping(window, "14_overview_prime_stage2_light_1120.png");
+
+        SelectNav(vm, "backup");
+        PopulateArchives(vm.BackupVm, vm.L.IsChinese);
+        vm.BackupVm.HasProgress = false;
+        CaptureAndAssertNoClipping(window, "15_backup_prime_stage2_light_1120.png");
+
+        SelectNav(vm, "files");
+        Pump();
+        CaptureAndAssertNoClipping(window, "16_files_prime_ro_light_1120.png");
 
         // 07: Files connected + inline prompt
         vm.SelectedDevice = Dev39Msc;
@@ -199,6 +243,13 @@ public sealed class VisualAuditTests
         PopulateDiagnostics(vm.DiagnosticsVm);
         vm.DiagnosticsVm.ProbeOutput = "PING: PONG | FLASHINFO: 1024 blocks x 64 pages x 2048 B";
         CaptureAndAssertNoClipping(window, "13_diagnostics_en_960.png");
+
+        // 17: Flash Prime Rev.C English Dark 960x600 (check narrow layout with 3 action buttons)
+        vm.IsDarkTheme = true;
+        vm.SelectedDevice = DevPrimeRecovery;
+        SelectNav(vm, "flash");
+        vm.FlashVm.ConfirmPrimeActionVisible = false;
+        CaptureAndAssertNoClipping(window, "17_flash_prime_en_dark_960.png");
 
         window.Close();
     }
@@ -309,7 +360,7 @@ public sealed class VisualAuditTests
         var loc = new LocalizationService();
         var picker = new NoOpPicker();
         var backend39 = new FakeBackend(CalculatorModel.Hp39gii, "HP 39GII", Hp39giiFlashLayout.DefaultGeometry);
-        var backendPrime = new FakeBackend(CalculatorModel.HpPrimeRevC, "HP Prime G1 Rev.C", Hp39giiFlashLayout.DefaultGeometry);
+        var backendPrime = new FakeBackend(CalculatorModel.HpPrimeRevC, "HP Prime G1 Rev.C", HpPrimeRevCBackend.CreateGeometry(2048));
         var manager = new DeviceManagerService([backend39, backendPrime], log);
 
         var overviewVm = new OverviewViewModel(manager, log, loc);
@@ -357,26 +408,33 @@ public sealed class VisualAuditTests
         public Task<FlashBackupResult> BackupLogicalAsync(DeviceDescriptor device, string outputDirectory, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(new FlashBackupResult(true, "", "", null, [], "ok"));
         public Task<OperationResult> FlashFirmwareAsync(DeviceDescriptor device, FirmwarePackageSpec spec, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<PrimeBundleResult> BundleFirmwareAsync(FirmwarePackageSpec spec, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(new PrimeBundleResult(true, "", "", [], "ok"));
-        public Task<ICalculatorFileSystem> OpenFileSystemAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult<ICalculatorFileSystem>(new FakeFileSystem());
+        public Task<ICalculatorFileSystem> OpenFileSystemAsync(DeviceDescriptor device, CancellationToken ct = default) =>
+            Task.FromResult<ICalculatorFileSystem>(new FakeFileSystem(device.Mode == DeviceConnectionMode.PrimeStage2Loader));
         public Task<OperationResult> SwitchToMscAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
     }
 
-    private sealed class FakeFileSystem : ICalculatorFileSystem
+    private sealed class FakeFileSystem(bool readOnly) : ICalculatorFileSystem
     {
-        public string RootLabel => "FlintOS";
-        public string MountPath => "/mnt/fake";
+        public string RootLabel => readOnly ? "HP Prime FAT16 (RO)" : "FlintOS";
+        public string MountPath => readOnly ? "fls2://0x00502000" : "/mnt/fake";
         public long TotalBytes => 113_246_208;
         public long FreeBytes => 99_614_720;
+        public bool IsReadOnly => readOnly;
         public Task<IReadOnlyList<RemoteFileEntry>> ListAsync(string relativePath, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<RemoteFileEntry>>([
-                new("apps", "apps", true, 0, DateTimeOffset.Now.AddDays(-1)),
-                new("notes", "notes", true, 0, DateTimeOffset.Now.AddHours(-6)),
-                new("config.ini", "config.ini", false, 512, DateTimeOffset.Now.AddMinutes(-30)),
-                new("matrix_lab.cas", "matrix_lab.cas", false, 18_432, DateTimeOffset.Now.AddMinutes(-12)),
-                new("bode_plot.png", "bode_plot.png", false, 24_576, DateTimeOffset.Now.AddMinutes(-5)),
-            ]);
+            Task.FromResult<IReadOnlyList<RemoteFileEntry>>(readOnly
+                ? [
+                    new("FLINTOS.ROM", "FLINTOS.ROM", false, 3_145_728, DateTimeOffset.Now.AddMinutes(-10)),
+                    new("STOCK_OS.ROM", "STOCK_OS.ROM", false, 1_048_576, DateTimeOffset.Now.AddDays(-2)),
+                  ]
+                : [
+                    new("apps", "apps", true, 0, DateTimeOffset.Now.AddDays(-1)),
+                    new("notes", "notes", true, 0, DateTimeOffset.Now.AddHours(-6)),
+                    new("config.ini", "config.ini", false, 512, DateTimeOffset.Now.AddMinutes(-30)),
+                    new("matrix_lab.cas", "matrix_lab.cas", false, 18_432, DateTimeOffset.Now.AddMinutes(-12)),
+                    new("bode_plot.png", "bode_plot.png", false, 24_576, DateTimeOffset.Now.AddMinutes(-5)),
+                  ]);
         public Task DownloadAsync(string relativePath, string localDestinationPath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.CompletedTask;
         public Task UploadAsync(string localSourcePath, string targetDirectoryRelativePath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.CompletedTask;
         public Task CreateDirectoryAsync(string relativePath, CancellationToken ct = default) => Task.CompletedTask;

@@ -11,15 +11,15 @@
 | 型号 | 状态 | 能力 |
 | :--- | :--- | :--- |
 | **HP 39GII** (`STMP3770`) | 完整支持 | BootROM HID RAM 启动（`066f:3770`）、EDB `FLASHINFO` / `READP` 128 MiB 原始 NAND 备份与恢复、`OSLoader.sb` / `FlintOS.sys` 烧录（含 `BUFCHK` 重试与 `MKNCB`）、USB MSC 文件管理（支持 MBR 分区与 superfloppy 卷）、重启控制 |
-| **HP Prime G1 Rev.C** (`S3C2416`) | 初步支持 | USB HID 探测（`03f0:0441`、`03f0:1541`）、`CheckReady` / `GetInfos` 诊断、`0xF9` 逻辑备份与 CRC16-CCITT 校验、双启动固件打包整理、USB 诊断探测 |
+| **HP Prime G1 Rev.C** (`S3C2416`) | 完整支持 | BXCBOOT0 恢复模式（`03f0:0441` MSC BOT）探测、安全 1 MiB `PRIME_OS.ROM` 烧录、官方 OS 校验恢复与重启；Stage-2 Loader（`cafe:4003` `FF/F1/01` FLS2）`FLINTOS.ROM` DDR RAM 启动、只读虚拟 NAND 导出（每 128 KiB CRC-32 校验）与只读 FAT16 文件浏览/下载；纯 C# 双启动包构建（写入 `FLINTOS.ROM`/`STOCK_OS.ROM`、重算 CRLF `Prime_FW.md5`、可选 `.zip` 输出）；官方 HID（`03f0:1541`/`0441`）诊断与 `0xF9` 逻辑备份 |
 | **HP Prime G2** (`i.MX6ULL`) | 仅识别 | 识别（`03f0:2441`）并提示，防止误刷 G1 固件镜像 |
 
-> 注：HP Prime G1 Rev.C 的 256 MiB 原始 NAND 备份与 `BXCBOOT0` USB 直刷将在通过内置诊断页核实其恢复模式端点后启用。
+> 注：HP Prime Rev.C 的原生 USB Bulk 传输当前基于 Linux `usbdevfs` 实现；BXCBOOT0 写操作仅允许 `0x00000000..0x000FFFFF`（1 MiB `PRIME_OS.ROM` 槽位）并无条件屏蔽 Bootloader 更新操作码 `0x0000BEC6` / `0x0000BEC7`。
 
 ## 工程结构
 
-- `src/FlintOS.Manager.Core`：硬件无关数据模型、校验工具（`EDB` `0x5A` 累加校验、`CRC16-CCITT`、`SHA-256`）、备份归档清单服务、操作日志服务与后端接口。
-- `src/FlintOS.Manager.Devices`：`HidSharp` 传输层、跨平台直接块设备 EDB 传输（Linux `O_DIRECT | O_SYNC`、Windows `FILE_FLAG_NO_BUFFERING`）、已挂载 MSC 目录文件系统（支持 Linux 分区自动继承父盘信息与识别）、USB 诊断扫描器、`Hp39gii` 后端（`Stmp3770Sbloader` + `EdbProtocolClient`）与 `HpPrime` 后端（`PrimeHidProtocol` + `PrimeInfoParser` + `PrimeFirmwareBundler`）。
+- `src/FlintOS.Manager.Core`：硬件无关数据模型、校验工具（`EDB` `0x5A` 累加校验、`CRC16-CCITT`、`CRC-32`、`MD5`、`SHA-256`）、备份归档清单服务、操作日志服务与后端接口。
+- `src/FlintOS.Manager.Devices`：`HidSharp` 与 Linux `usbdevfs` USB Bulk 传输层、跨平台直接块设备 EDB 传输（Linux `O_DIRECT | O_SYNC`、Windows `FILE_FLAG_NO_BUFFERING`）、已挂载 MSC 目录文件系统、USB 接口级诊断扫描器、`Hp39gii` 后端（`Stmp3770Sbloader` + `EdbProtocolClient`）与 `HpPrime` 后端（`PrimePreamble` + `PrimeBxcBoot0Client` + `PrimeFls2Client` + `Fat16ImagePatcher` + `PrimeStage2FileSystem` + `PrimeFirmwareBundler` + `PrimeHidProtocol`）。
 - `src/FlintOS.Manager.App`：克制风格的 Semi.Avalonia 桌面客户端，启用编译期绑定，支持亮/暗主题与中/英文切换。
 - `tests/FlintOS.Manager.Tests`：xUnit 单元测试，覆盖协议帧编码、重试、校验、备份归档校验、块设备识别/分区解析与路径越界防护。
 - `tests/FlintOS.Manager.UiTests`：基于 Avalonia Headless + Skia 的全页面无头渲染与边界回归测试。

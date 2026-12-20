@@ -5,6 +5,7 @@ namespace FlintOS.Manager.Core.Protocols;
 public static class ChecksumUtils
 {
     private static readonly ushort[] Crc16CcittTable = BuildCrc16CcittTable();
+    private static readonly uint[] Crc32Table = BuildCrc32Table();
 
     private static ushort[] BuildCrc16CcittTable()
     {
@@ -17,6 +18,21 @@ public static class ChecksumUtils
                 crc = (crc & 0x8000) != 0
                     ? (ushort)((crc << 1) ^ 0x1021)
                     : (ushort)(crc << 1);
+            }
+            table[i] = crc;
+        }
+        return table;
+    }
+
+    private static uint[] BuildCrc32Table()
+    {
+        var table = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            uint crc = i;
+            for (int b = 0; b < 8; b++)
+            {
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320U : crc >> 1;
             }
             table[i] = crc;
         }
@@ -47,6 +63,25 @@ public static class ChecksumUtils
             crc = (ushort)(Crc16CcittTable[(crc >> 8) ^ b] ^ (crc << 8));
         }
         return crc;
+    }
+
+    /// <summary>
+    /// Standard IEEE 802.3 CRC-32 (reflected poly 0xEDB88320), matching zlib.crc32 and Prime Stage-2 loader.
+    /// </summary>
+    public static uint ComputeCrc32(ReadOnlySpan<byte> data, uint initial = 0)
+    {
+        uint crc = initial ^ 0xFFFFFFFFU;
+        foreach (byte b in data)
+        {
+            crc = (crc >> 8) ^ Crc32Table[(crc ^ b) & 0xFF];
+        }
+        return crc ^ 0xFFFFFFFFU;
+    }
+
+    public static string ComputeMd5Hex(ReadOnlySpan<byte> data)
+    {
+        byte[] hash = MD5.HashData(data);
+        return Convert.ToHexStringLower(hash);
     }
 
     public static async Task<string> ComputeSha256HexAsync(Stream stream, CancellationToken ct = default)

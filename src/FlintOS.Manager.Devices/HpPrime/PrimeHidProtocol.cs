@@ -1,10 +1,26 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Text;
 using FlintOS.Manager.Core.Models;
 using FlintOS.Manager.Core.Protocols;
 using FlintOS.Manager.Devices.Transport;
 
 namespace FlintOS.Manager.Devices.HpPrime;
+
+public sealed record PrimeBackupFileEntry(
+    byte FileType,
+    string FileName,
+    byte[] Content,
+    byte[] RawPacket,
+    ushort EmbeddedCrc16,
+    ushort ComputedCrc16,
+    bool CrcVerified);
+
+public sealed record PrimeBackupResult(
+    IReadOnlyList<PrimeBackupFileEntry> Files,
+    bool AllCrcsVerified,
+    bool ReceivedEndMarker,
+    string Note);
 
 /// <summary>
 /// Clean-room MIT C# implementation of the HP Prime G1 USB HID wire protocol
@@ -73,6 +89,15 @@ public sealed class PrimeHidProtocol
             return true;
         }
 
+        // Short 0xF9 end-of-backup marker (e.g. single-byte 0xF9) has no 0x01 + length header.
+        if (dataWithoutSeq.Length >= 1 &&
+            dataWithoutSeq[0] == CmdRecvBackup &&
+            (dataWithoutSeq.Length < 2 || dataWithoutSeq[1] != 0x01))
+        {
+            expectedSize = 1;
+            return true;
+        }
+
         if (dataWithoutSeq.Length >= 6 && dataWithoutSeq[1] == 0x01)
         {
             uint bodyLen = BinaryPrimitives.ReadUInt32BigEndian(dataWithoutSeq.Slice(2, 4));
@@ -84,11 +109,76 @@ public sealed class PrimeHidProtocol
         return false;
     }
 
+    /// <summary>
+    /// Computes the HP Prime 0xF7 file packet CRC-16/CCITT (little-endian at bytes 8..9).
+    /// Per HP Prime firmware quirk, the final 6 bytes of the virtual packet are excluded and bytes 8..9 are zeroed.
+    /// </summary>
+    public static ushort ComputeFilePacketCrc16(ReadOnlySpan<byte> packet)
+    {
+        int crcLen = Math.Max(0, packet.Length - 6);
+        if (crcLen == 0)
+        {
+            return 0;
+        }
+
+        byte[] copy = packet[..crcLen].ToArray();
+        if (crcLen > 8)
+        {
+            copy[8] = 0;
+        }
+        if (crcLen > 9)
+        {
+            copy[9] = 0;
+        }
+        return ChecksumUtils.ComputeCrc16Ccitt(copy);
+    }
+
+    public static bool TryParseFilePacket(
+        ReadOnlySpan<byte> packet,
+        out PrimeBackupFileEntry? entry,
+        int fallbackIndex = 0)
+    {
+        entry = null;
+        if (packet.Length < 10 || packet[0] != CmdRecvFile || packet[1] != 0x01)
+        {
+            return false;
+        }
+
+        byte fileType = packet[6];
+        byte nameLen = packet[7];
+        if (10 + nameLen > packet.Length)
+        {
+            return false;
+        }
+
+        ushort embeddedCrc = BinaryPrimitives.ReadUInt16LittleEndian(packet.Slice(8, 2));
+        ushort computedCrc = ComputeFilePacketCrc16(packet);
+        string name = nameLen > 0
+            ? Encoding.Unicode.GetString(packet.Slice(10, nameLen)).TrimEnd('\0')
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = $"file_{fallbackIndex:D3}.bin";
+        }
+
+        byte[] content = packet.Slice(10 + nameLen).ToArray();
+        entry = new PrimeBackupFileEntry(
+            fileType,
+            name,
+            content,
+            packet.ToArray(),
+            embeddedCrc,
+            computedCrc,
+            embeddedCrc == computedCrc);
+        return true;
+    }
+
     public static byte[] ReceiveVirtualPacket(
         IHidStream stream,
         byte command,
         IProgress<FlashOperationProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool allowTimeoutBeforeFirstPacket = false)
     {
         int bufLen = Math.Max(RawHidDataSize + 1, stream.MaxInputReportLength);
         byte[] raw = new byte[bufLen];
@@ -101,7 +191,20 @@ public sealed class PrimeHidProtocol
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            int read = stream.Read(raw);
+            int read;
+            try
+            {
+                read = stream.Read(raw);
+            }
+            catch (TimeoutException) when (readPackets == 0 && allowTimeoutBeforeFirstPacket)
+            {
+                return Array.Empty<byte>();
+            }
+            catch (IOException ex) when (readPackets == 0 && allowTimeoutBeforeFirstPacket && IsTimeoutException(ex))
+            {
+                return Array.Empty<byte>();
+            }
+
             if (read <= 0)
             {
                 throw new IOException($"HP Prime HID read returned {read} bytes.");
@@ -123,7 +226,7 @@ public sealed class PrimeHidProtocol
                 continue;
             }
 
-            byte expectedSeq = (byte)((readPackets + (readPackets / 0xFF)) & 0xFF);
+            byte expectedSeq = (byte)(readPackets % 255);
             if (pkt[0] != expectedSeq)
             {
                 throw new InvalidDataException($"HP Prime HID packet out of sequence: got 0x{pkt[0]:X2}, expected 0x{expectedSeq:X2}.");
@@ -193,7 +296,7 @@ public sealed class PrimeHidProtocol
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<(byte[] Data, bool CrcVerified, string Note)> ReceiveBackupAsync(
+    public async Task<PrimeBackupResult> ReceiveBackupAsync(
         HidDeviceDescriptor device,
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default)
@@ -203,25 +306,93 @@ public sealed class PrimeHidProtocol
             using IHidStream stream = _hid.Open(device);
             stream.SetTimeouts(15000, 2000);
             SendVirtualPacket(stream, [CmdRecvBackup]);
-            byte[] payload = ReceiveVirtualPacket(stream, CmdRecvBackup, progress, ct);
 
-            if (payload.Length > 8)
+            var files = new List<PrimeBackupFileEntry>();
+            long totalBytes = 0;
+            bool receivedEndMarker = false;
+            var sw = Stopwatch.StartNew();
+
+            for (int i = 0; i < 4096; i++)
             {
-                byte[] checkCopy = (byte[])payload.Clone();
-                ushort embedded = BinaryPrimitives.ReadUInt16BigEndian(checkCopy.AsSpan(6, 2));
-                checkCopy[6] = 0;
-                checkCopy[7] = 0;
-                ushort computed = ChecksumUtils.ComputeCrc16Ccitt(checkCopy.AsSpan(6));
-                if (embedded == computed)
+                ct.ThrowIfCancellationRequested();
+                byte[] pkt = ReceiveVirtualPacket(
+                    stream,
+                    CmdRecvFile,
+                    progress: null,
+                    ct: ct,
+                    allowTimeoutBeforeFirstPacket: files.Count > 0);
+
+                if (pkt.Length == 0)
                 {
-                    return (payload, true, $"CRC16-CCITT verified (0x{computed:X4}).");
+                    break;
                 }
-                return (payload, false, $"Raw payload saved; embedded CRC=0x{embedded:X4}, computed CRC=0x{computed:X4} (may vary by HP Prime FW revision).");
+
+                if (pkt[0] == CmdRecvBackup && pkt.Length < 11)
+                {
+                    receivedEndMarker = true;
+                    break;
+                }
+
+                if (TryParseFilePacket(pkt, out var entry, files.Count) && entry is not null)
+                {
+                    files.Add(entry);
+                    totalBytes += pkt.Length;
+                    if (files.Count == 1)
+                    {
+                        stream.SetTimeouts(4000, 2000);
+                    }
+                    double speed = sw.Elapsed.TotalSeconds > 0.05 ? totalBytes / sw.Elapsed.TotalSeconds : 0;
+                    progress?.Report(new FlashOperationProgress(
+                        "HP Prime HID",
+                        totalBytes,
+                        totalBytes,
+                        0,
+                        0,
+                        speed,
+                        null,
+                        $"{files.Count} file(s): {entry.FileName} ({entry.Content.Length} B)"));
+                }
+                else if (pkt[0] == CmdRecvFile && pkt.Length < 10)
+                {
+                    receivedEndMarker = true;
+                    break;
+                }
+                else
+                {
+                    files.Add(new PrimeBackupFileEntry(
+                        FileType: 0,
+                        FileName: "backup.raw",
+                        Content: pkt,
+                        RawPacket: pkt,
+                        EmbeddedCrc16: 0,
+                        ComputedCrc16: 0,
+                        CrcVerified: false));
+                    break;
+                }
             }
 
-            return (payload, false, "Backup payload received without CRC trailer.");
+            if (files.Count == 0)
+            {
+                return new PrimeBackupResult(
+                    files,
+                    AllCrcsVerified: true,
+                    ReceivedEndMarker: receivedEndMarker,
+                    Note: "Calculator returned an empty backup (0 files).");
+            }
+
+            int verifiedCount = files.Count(f => f.CrcVerified);
+            bool allOk = verifiedCount == files.Count;
+            long totalContentBytes = files.Sum(f => (long)f.Content.Length);
+            string endKind = receivedEndMarker ? "0xF9 EOF" : "stream end";
+            string note = $"{files.Count} file(s), {totalContentBytes} B content, CRC16-CCITT verified {verifiedCount}/{files.Count} ({endKind}).";
+            return new PrimeBackupResult(files, allOk, receivedEndMarker, note);
         }, ct).ConfigureAwait(false);
     }
+
+    private static bool IsTimeoutException(IOException ex) =>
+        ex.InnerException is TimeoutException ||
+        ex.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase);
 
     public async Task<byte[]> ReceiveFileAsync(
         HidDeviceDescriptor device,

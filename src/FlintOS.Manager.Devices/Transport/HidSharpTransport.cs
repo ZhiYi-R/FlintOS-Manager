@@ -42,7 +42,7 @@ public sealed class HidSharpTransport : IHidTransport
         if (!hid.TryOpen(out HidStream stream))
         {
             throw new UnauthorizedAccessException(
-                $"Cannot open HID device {device.VendorId:X4}:{device.ProductId:X4}. Check Linux udev rules (docs/99-flintos-calculators.rules).");
+                $"Cannot open HID device {device.VendorId:X4}:{device.ProductId:X4}. Check Linux udev rules (udev/55-flintos-calculators.rules).");
         }
 
         return new HidSharpStreamWrapper(stream, hid);

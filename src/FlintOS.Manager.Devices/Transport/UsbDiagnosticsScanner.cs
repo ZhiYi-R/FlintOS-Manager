@@ -77,7 +77,7 @@ public sealed class UsbDiagnosticsScanner
     {
         (0x066F, 0x3770) => "HP 39GII STMP3770 BootROM HID",
         (0xCAFE, 0x4003) => "FlintOS / ExistOS USB",
-        (0x03F0, 0x0441) => "HP Prime G1 (FW < 8151 / Recovery)",
+        (0x03F0, 0x0441) => "HP Prime G1 (Recovery MSC / FW < 8151 HID)",
         (0x03F0, 0x1541) => "HP Prime G1 (FW >= 8151, Rev.A/C)",
         (0x03F0, 0x2441) => "HP Prime G2 (i.MX6ULL - Unsupported)",
         _ => "-",
@@ -154,7 +154,9 @@ public sealed class UsbDiagnosticsScanner
                 ? "HP 39GII EDB Virtual Disk"
                 : BlockDeviceHelper.IsUserDataMscDisk(b)
                     ? "FlintOS/ExistOS User Data MSC"
-                    : "Hotplug Block Device";
+                    : BlockDeviceHelper.IsPrimeRecoveryDisk(b)
+                        ? "HP Prime G1 Recovery MSC (BXCBOOT0)"
+                        : "Hotplug Block Device";
 
             entries.Add(new UsbDiagnosticEntry(
                 Transport: "Block",

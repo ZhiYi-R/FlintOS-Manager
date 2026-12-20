@@ -5,12 +5,14 @@ namespace FlintOS.Manager.Devices.HpPrime;
 public sealed record PrimeInfoSummary(
     int RawLength,
     IReadOnlyList<string> ExtractedStrings,
-    string HexPreview);
+    string HexPreview,
+    string? CalculatorName = null);
 
 public static class PrimeInfoParser
 {
     public static PrimeInfoSummary Parse(ReadOnlySpan<byte> raw)
     {
+        string? calculatorName = TryExtractCalculatorName(raw);
         var strings = new List<string>();
         var current = new StringBuilder();
 
@@ -34,7 +36,41 @@ public static class PrimeInfoParser
             strings.Add(current.ToString());
         }
 
-        return new PrimeInfoSummary(raw.Length, strings, FormatHexDump(raw, maxBytes: 128));
+        if (!string.IsNullOrEmpty(calculatorName) &&
+            !strings.Contains(calculatorName, StringComparer.Ordinal))
+        {
+            strings.Insert(0, calculatorName);
+        }
+
+        return new PrimeInfoSummary(raw.Length, strings, FormatHexDump(raw, maxBytes: 128), calculatorName);
+    }
+
+    private static string? TryExtractCalculatorName(ReadOnlySpan<byte> raw)
+    {
+        if (raw.Length < 8 || raw[0] != 0xFA || raw[1] != 0x01)
+        {
+            return null;
+        }
+
+        int end = Math.Min(raw.Length - 1, 70);
+        var sb = new StringBuilder();
+        for (int i = 6; i < end; i += 2)
+        {
+            ushort ch = (ushort)(raw[i] | (raw[i + 1] << 8));
+            if (ch == 0)
+            {
+                break;
+            }
+            char c = (char)ch;
+            if (char.IsControl(c))
+            {
+                return null;
+            }
+            sb.Append(c);
+        }
+
+        string name = sb.ToString();
+        return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 
     public static string FormatHexDump(ReadOnlySpan<byte> data, int maxBytes = 128)

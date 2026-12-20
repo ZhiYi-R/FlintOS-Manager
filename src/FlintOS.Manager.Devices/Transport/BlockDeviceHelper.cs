@@ -139,6 +139,11 @@ public static partial class BlockDeviceHelper
         IsFlintOrExistVendor(d) &&
         d.SizeBytes > 1024 * 1024;
 
+    public static bool IsPrimeRecoveryDisk(BlockDeviceInfo d) =>
+        d.IsHotplug &&
+        d.Vendor.Contains("HP", StringComparison.OrdinalIgnoreCase) &&
+        d.Model.Contains("Prime update", StringComparison.OrdinalIgnoreCase);
+
     public static async Task<string> MountLinuxDeviceAsync(string blockDevicePath, CancellationToken ct = default)
     {
         var existing = (await EnumerateLinuxAsync(ct).ConfigureAwait(false))

@@ -5,6 +5,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="FlintOS.Manager.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="HidSharp" Version="2.6.4" />
   </ItemGroup>
   <ItemGroup>

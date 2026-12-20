@@ -29,7 +29,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
 
     public bool Is39giiSelected => !IsPrimeSelected;
     public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } && !IsUnsupportedPrimeG2 && !IsBusy;
-    public bool CanFlashPrimeRecovery => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc } && !IsBusy;
+    public bool CanFlashPrimeRecovery => IsPrimeRecoveryDevice && Device?.HasCapability(DeviceCapabilities.FlashFlintOs) == true && !IsBusy;
     public bool IsPrimeRecoveryDevice => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc };
     public bool IsPrimeFls2Device => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os };
     public bool CanBootPrimeRam => IsPrimeFls2Device && !IsBusy;

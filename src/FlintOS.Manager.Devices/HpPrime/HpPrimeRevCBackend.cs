@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text.Json;
 using FlintOS.Manager.Core.Models;
 using FlintOS.Manager.Core.Protocols;
 using FlintOS.Manager.Core.Services;
@@ -7,12 +9,15 @@ namespace FlintOS.Manager.Devices.HpPrime;
 
 public sealed class HpPrimeRevCBackend : ICalculatorBackend
 {
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
     private readonly IHidTransport _hid;
     private readonly IUsbBulkTransport _usbBulk;
     private readonly IBackupArchiveService _archives;
     private readonly IOperationLogService _log;
     private readonly PrimeHidProtocol _hidProtocol;
     private readonly PrimeFirmwareBundler _bundler = new();
+    private readonly Func<CancellationToken, Task<IReadOnlyList<BlockDeviceInfo>>> _enumerateBlocks;
 
     public CalculatorModel Model => CalculatorModel.HpPrimeRevC;
     public string DisplayName => "HP Prime G1 Rev.C";
@@ -23,12 +28,26 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         IUsbBulkTransport usbBulk,
         IBackupArchiveService archives,
         IOperationLogService log)
+        : this(hid, usbBulk, archives, log, blockEnumerator: null)
+    {
+    }
+
+    internal HpPrimeRevCBackend(
+        IHidTransport hid,
+        IUsbBulkTransport usbBulk,
+        IBackupArchiveService archives,
+        IOperationLogService log,
+        Func<CancellationToken, Task<IReadOnlyList<BlockDeviceInfo>>>? blockEnumerator)
     {
         _hid = hid;
         _usbBulk = usbBulk;
         _archives = archives;
         _log = log;
         _hidProtocol = new PrimeHidProtocol(hid);
+        _enumerateBlocks = blockEnumerator ?? (ct =>
+            OperatingSystem.IsLinux()
+                ? BlockDeviceHelper.EnumerateLinuxAsync(ct)
+                : Task.FromResult<IReadOnlyList<BlockDeviceInfo>>(Array.Empty<BlockDeviceInfo>()));
     }
 
     public static FlashGeometry CreateGeometry(uint blocks)
@@ -50,7 +69,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
     public bool Supports(DeviceDescriptor device) =>
         device.Model is CalculatorModel.HpPrimeRevC or CalculatorModel.HpPrimeG2;
 
-    public Task<IReadOnlyList<DeviceDescriptor>> DiscoverAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<DeviceDescriptor>> DiscoverAsync(CancellationToken ct = default)
     {
         var list = new List<DeviceDescriptor>();
 
@@ -155,7 +174,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                     Id: $"hpprime-g1:{h.DevicePath}",
                     Model: CalculatorModel.HpPrimeRevC,
                     Mode: legacy ? DeviceConnectionMode.PrimeRecoveryHid : DeviceConnectionMode.PrimeNormalHid,
-                    DisplayName: legacy ? "HP Prime G1 (0441 HID)" : "HP Prime G1 Rev.C (1541 HID)",
+                    DisplayName: legacy ? "HP Prime G1 Legacy HID (0441)" : "HP Prime G1 Rev.C (1541)",
                     VendorId: h.VendorId,
                     ProductId: h.ProductId,
                     TransportPath: h.DevicePath,
@@ -165,8 +184,8 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                                   DeviceCapabilities.BundleFirmware |
                                   DeviceCapabilities.DiagnosticProbe,
                     Notes: legacy
-                        ? "HP Prime G1 HID (FW < 8151)."
-                        : "HP Prime G1 stock HID (FW >= 8151). Enter Symb+Reset for BXCBOOT0 flashing."));
+                        ? "HP Prime G1 legacy HID (FW < 8151). Logical backup, GetInfos probe, and dual-boot bundler available."
+                        : "HP Prime G1 HID (FW >= 8151). Logical backup, GetInfos probe, and dual-boot bundler available. Enter Symb+Reset for BXCBOOT0 flashing."));
             }
             else if (h.ProductId == PrimeHidProtocol.PidPrimeG2)
             {
@@ -185,7 +204,28 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             }
         }
 
-        return Task.FromResult<IReadOnlyList<DeviceDescriptor>>(list);
+        if (!list.Any(d => d.Mode == DeviceConnectionMode.PrimeRecoveryMsc))
+        {
+            var blocks = await _enumerateBlocks(ct).ConfigureAwait(false);
+            foreach (var b in blocks.Where(BlockDeviceHelper.IsPrimeRecoveryDisk))
+            {
+                list.Add(new DeviceDescriptor(
+                    Id: $"hpprime-rec-block:{b.KernelName}",
+                    Model: CalculatorModel.HpPrimeRevC,
+                    Mode: DeviceConnectionMode.PrimeRecoveryMsc,
+                    DisplayName: "HP Prime G1 Recovery (0441)",
+                    VendorId: PrimeHidProtocol.VendorIdHp,
+                    ProductId: PrimeHidProtocol.PidPrimeG1Legacy,
+                    TransportPath: b.KernelName,
+                    MountPoint: null,
+                    SerialNumber: null,
+                    Capabilities: DeviceCapabilities.BundleFirmware |
+                                  DeviceCapabilities.DiagnosticProbe,
+                    Notes: "BXCBOOT0 Recovery Mode (03F0:0441, USB Mass Storage 'HP Prime update'). Exposes virtual FAT16 ('HP CALC DEV') without raw NAND read; press Reset to return to Normal HID (1541) for logical backup."));
+            }
+        }
+
+        return list;
     }
 
     public async Task<FlashGeometry> QueryGeometryAsync(DeviceDescriptor device, CancellationToken ct = default)
@@ -334,6 +374,12 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                 "HP Prime G2 (03F0:2441) is detected for warning only.");
         }
 
+        if (device.Mode == DeviceConnectionMode.PrimeRecoveryMsc)
+        {
+            return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
+                "HP Prime is in Recovery Mass Storage mode (03F0:0441). Press Reset to reboot into Normal HID mode (03F0:1541) before running logical backup.");
+        }
+
         var hidDev = FindHidDevice(device);
         if (hidDev is null)
         {
@@ -342,13 +388,14 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
         Directory.CreateDirectory(outputDirectory);
         _log.Info("HPPrime", "Requesting logical backup (CMD 0xF9) over USB HID...");
-        var (data, crcOk, note) = await _hidProtocol.ReceiveBackupAsync(hidDev, progress, ct).ConfigureAwait(false);
+        PrimeBackupResult backup = await _hidProtocol.ReceiveBackupAsync(hidDev, progress, ct).ConfigureAwait(false);
 
         string stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss");
-        string fileName = $"hpprime-revc-backup-{stamp}.hpbackup";
+        string fileName = $"hpprime-revc-backup-{stamp}.hpbackup.zip";
         string imagePath = Path.Combine(outputDirectory, fileName);
-        await File.WriteAllBytesAsync(imagePath, data, ct).ConfigureAwait(false);
+        WriteBackupZip(imagePath, device, backup);
 
+        long archiveSize = new FileInfo(imagePath).Length;
         string sha256 = await ChecksumUtils.ComputeFileSha256HexAsync(imagePath, ct).ConfigureAwait(false);
         var manifest = new FlashBackupManifest(
             SchemaVersion: FlashBackupManifest.CurrentSchemaVersion,
@@ -357,24 +404,24 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             CreatedUtc: DateTimeOffset.UtcNow,
             SourceMode: device.Mode,
             ImageFileName: fileName,
-            ImageSizeBytes: data.Length,
+            ImageSizeBytes: archiveSize,
             Sha256: sha256,
             Geometry: null,
             StartBlock: 0,
             BlockCount: 0,
             BadEccPages: Array.Empty<uint>(),
-            Notes: note);
+            Notes: backup.Note);
 
         string manifestPath = await _archives.WriteManifestAsync(imagePath, manifest, ct).ConfigureAwait(false);
-        if (crcOk)
+        if (backup.AllCrcsVerified)
         {
-            _log.Info("HPPrime", $"Logical backup saved ({data.Length} B): {note}");
+            _log.Info("HPPrime", $"Logical backup saved ({archiveSize} B): {backup.Note}");
         }
         else
         {
-            _log.Warn("HPPrime", $"Logical backup saved ({data.Length} B): {note}");
+            _log.Warn("HPPrime", $"Logical backup saved ({archiveSize} B): {backup.Note}");
         }
-        return new FlashBackupResult(true, imagePath, manifestPath, manifest, Array.Empty<uint>(), note);
+        return new FlashBackupResult(true, imagePath, manifestPath, manifest, Array.Empty<uint>(), backup.Note);
     }
 
     public async Task<OperationResult> FlashFirmwareAsync(
@@ -669,6 +716,16 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
         if (device.Mode == DeviceConnectionMode.PrimeRecoveryMsc)
         {
+            if (device.Id.StartsWith("hpprime-rec-block:", StringComparison.Ordinal))
+            {
+                string summaryRec = $"HP Prime G1 Recovery Mass Storage (03F0:0441) at {device.TransportPath}";
+                string detailRec =
+                    "Stock BXCBOOT0 Recovery Mode ('HP Prime update') exposes a virtual SCSI disk with an empty 8 MiB FAT16 partition ('HP CALC DEV').\n" +
+                    "Raw NAND readout is not supported over standard SCSI READ(10); press Reset on the back to return to Normal HID (03F0:1541) for logical backup and GetInfos.";
+                _log.Info("HPPrime", summaryRec);
+                return OperationResult.Ok(summaryRec, detailRec);
+            }
+
             var p = await Task.Run(() =>
             {
                 var opened = OpenBxcBoot0Client(device);
@@ -701,7 +758,8 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         byte[] infoRaw = await _hidProtocol.GetInfosAsync(hidDev, ct).ConfigureAwait(false);
         var parsed = PrimeInfoParser.Parse(infoRaw);
 
-        string hidSummary = $"CheckReady={Convert.ToHexString(ready)} | GetInfos={parsed.RawLength} B";
+        string namePart = string.IsNullOrEmpty(parsed.CalculatorName) ? string.Empty : $" | Name={parsed.CalculatorName}";
+        string hidSummary = $"CheckReady={Convert.ToHexString(ready)}{namePart} | GetInfos={parsed.RawLength} B";
         string hidDetail = parsed.ExtractedStrings.Count > 0
             ? $"Strings: {string.Join(" | ", parsed.ExtractedStrings)}\n\n{parsed.HexPreview}"
             : parsed.HexPreview;
@@ -821,6 +879,97 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             PrimeBxcBoot0Client.RecoveryPid,
             (PrimeBxcBoot0Client.MscClass, PrimeBxcBoot0Client.MscSubClass, PrimeBxcBoot0Client.MscProtocol))
             .FirstOrDefault(d => string.Equals(d.DeviceNodePath, device.TransportPath, StringComparison.Ordinal));
+
+    private static void WriteBackupZip(string zipPath, DeviceDescriptor device, PrimeBackupResult backup)
+    {
+        using var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
+
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var indexEntries = new List<object>();
+
+        for (int i = 0; i < backup.Files.Count; i++)
+        {
+            var file = backup.Files[i];
+            string safeBase = SanitizeArchiveFileName(file.FileName, i);
+            string uniqueName = MakeUniqueFileName(safeBase, usedNames);
+
+            string contentEntryPath = $"files/{uniqueName}";
+            var contentEntry = zip.CreateEntry(contentEntryPath, CompressionLevel.Optimal);
+            using (var es = contentEntry.Open())
+            {
+                es.Write(file.Content, 0, file.Content.Length);
+            }
+
+            string rawEntryPath = $"raw/{i:D3}_{uniqueName}.pkt";
+            var rawEntry = zip.CreateEntry(rawEntryPath, CompressionLevel.Optimal);
+            using (var rs = rawEntry.Open())
+            {
+                rs.Write(file.RawPacket, 0, file.RawPacket.Length);
+            }
+
+            indexEntries.Add(new
+            {
+                index = i,
+                fileType = $"0x{file.FileType:X2}",
+                fileName = file.FileName,
+                archiveFile = contentEntryPath,
+                rawPacketFile = rawEntryPath,
+                contentBytes = file.Content.Length,
+                rawPacketBytes = file.RawPacket.Length,
+                embeddedCrc16 = $"0x{file.EmbeddedCrc16:X4}",
+                computedCrc16 = $"0x{file.ComputedCrc16:X4}",
+                crcVerified = file.CrcVerified,
+            });
+        }
+
+        var indexObj = new
+        {
+            schemaVersion = 1,
+            deviceVidPid = device.VidPid,
+            createdUtc = DateTimeOffset.UtcNow,
+            receivedEndMarker = backup.ReceivedEndMarker,
+            allCrcsVerified = backup.AllCrcsVerified,
+            fileCount = backup.Files.Count,
+            files = indexEntries,
+        };
+
+        var idxEntry = zip.CreateEntry("backup-index.json", CompressionLevel.Optimal);
+        using var idxStream = idxEntry.Open();
+        JsonSerializer.Serialize(idxStream, indexObj, JsonOptions);
+    }
+
+    private static string SanitizeArchiveFileName(string name, int index)
+    {
+        string replaced = name.Replace('\\', '_').Replace('/', '_').Trim();
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = replaced.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray();
+        string cleaned = new string(chars).Trim().Trim('.');
+        if (string.IsNullOrWhiteSpace(cleaned) || cleaned is "." or "..")
+        {
+            return $"file_{index:D3}.bin";
+        }
+        return cleaned;
+    }
+
+    private static string MakeUniqueFileName(string baseName, HashSet<string> used)
+    {
+        if (used.Add(baseName))
+        {
+            return baseName;
+        }
+
+        string stem = Path.GetFileNameWithoutExtension(baseName);
+        string ext = Path.GetExtension(baseName);
+        for (int n = 1; ; n++)
+        {
+            string candidate = $"{stem}_{n}{ext}";
+            if (used.Add(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
 
     private HidDeviceDescriptor? FindHidDevice(DeviceDescriptor device) =>
         _hid.Enumerate(PrimeHidProtocol.VendorIdHp)

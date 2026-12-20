@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>FlintOS.Manager.Core</RootNamespace>
+    <AssemblyName>FlintOS.Manager.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

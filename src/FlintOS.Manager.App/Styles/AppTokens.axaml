@@ -1,0 +1,214 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Typography -->
+  <Style Selector="TextBlock.Mono">
+    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <Style Selector="TextBox.Mono">
+    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+
+  <Style Selector="SelectableTextBlock.Mono">
+    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <Style Selector="TextBlock.MonoLog">
+    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="SelectableTextBlock.MonoLog">
+    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="TextBlock.PageTitle">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+  </Style>
+
+  <Style Selector="TextBlock.SectionTitle">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+  </Style>
+
+  <Style Selector="TextBlock.FieldLabel">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBlock.Muted">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+  </Style>
+
+  <!-- Surfaces -->
+  <Style Selector="Border.Card">
+    <Setter Property="Background" Value="{DynamicResource SemiColorBackground1}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="20" />
+  </Style>
+
+  <Style Selector="Border.BannerWarn">
+    <Setter Property="Background" Value="#14F59E0B" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorWarning}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="14,10" />
+  </Style>
+
+  <!-- High-contrast Primary CTA -->
+  <Style Selector="Button.PrimaryAction">
+    <Setter Property="Background" Value="#1D64D8" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.PrimaryAction:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1A56B8" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.PrimaryAction:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#154696" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.PrimaryAction:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SemiColorFill1}" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+  </Style>
+
+  <!-- Restrained neutral ghost buttons -->
+  <Style Selector="Button.Ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText1}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.Ghost:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SemiColorFill0}" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+  </Style>
+  <Style Selector="Button.Ghost:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SemiColorFill1}" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+  </Style>
+  <Style Selector="Button.Ghost:disabled /template/ ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+
+  <!-- Segmented control -->
+  <Style Selector="Border.Segmented">
+    <Setter Property="Background" Value="{DynamicResource SemiColorFill0}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector="Button.SegActive">
+    <Setter Property="Background" Value="{DynamicResource SemiColorBackground1}" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Button.SegInactive">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Button.SegInactive:pointerover /template/ ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+  </Style>
+
+  <!-- Disabled TextBox stays visibly bounded in Light and Dark mode -->
+  <Style Selector="TextBox:disabled">
+    <Setter Property="Background" Value="{DynamicResource SemiColorFill0}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+  </Style>
+  <Style Selector="TextBox:disabled /template/ Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <!-- Clean DataGrid embedded inside Card: no double outer border, no cell focus box, tight padding, single-line cells -->
+  <Style Selector="Border.Card DataGrid">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="RowHeight" Value="36" />
+    <Setter Property="ColumnHeaderHeight" Value="34" />
+  </Style>
+  <Style Selector="DataGridColumnHeader">
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+  <Style Selector="DataGridCell">
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate TargetType="DataGridCell">
+        <Border Background="Transparent"
+                BorderThickness="0"
+                Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="DataGridCell TextBlock">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+  <Style Selector="DataGridColumnHeader TextBlock">
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <!-- Sidebar Nav List -->
+  <Style Selector="ListBox.NavList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="ListBox.NavList ListBoxItem">
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText1}" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="ListBox.NavList ListBoxItem:selected">
+    <Setter Property="Background" Value="{DynamicResource SemiColorFill1}" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+</Styles>

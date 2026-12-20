@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+             x:Class="FlintOS.Manager.App.Views.FlashBackupView"
+             x:DataType="vm:FlashBackupViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
+    <!-- Header -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Classes="PageTitle" Text="{Binding L.NavBackup}" VerticalAlignment="Center" />
+      <Button Grid.Column="1"
+              Content="{Binding L.StartBackup}"
+              Command="{Binding StartBackupCommand}"
+              IsEnabled="{Binding CanStartBackupNow}"
+              Classes="PrimaryAction"
+              MinWidth="104" />
+    </Grid>
+
+    <!-- Backup Configuration Card -->
+    <Border Grid.Row="1" Classes="Card">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="92,*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="10">
+          <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.OutputDirectory}" />
+          <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding OutputDirectory}" ToolTip.Tip="{Binding OutputDirectory}" MinWidth="0" />
+          <Button Grid.Row="0" Grid.Column="2" Content="{Binding L.Browse}" Command="{Binding BrowseOutputFolderCommand}" MinWidth="68" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="OSLoader.sb" IsVisible="{Binding ShowRamLoaderRow}" />
+          <TextBox Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding RamLoaderPath}" ToolTip.Tip="{Binding RamLoaderPath}" MinWidth="0" IsVisible="{Binding ShowRamLoaderRow}" />
+          <Button Grid.Row="1" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowseRamLoaderCommand}" MinWidth="68" IsVisible="{Binding ShowRamLoaderRow}" />
+
+          <CheckBox Grid.Row="2" Grid.Column="0"
+                    Content="{Binding L.BlockRange}"
+                    IsChecked="{Binding UseCustomBlockRange}"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding IsRawSupported}" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                      Orientation="Horizontal"
+                      Spacing="10"
+                      VerticalAlignment="Center"
+                      IsEnabled="{Binding UseCustomBlockRange}"
+                      IsVisible="{Binding IsRawSupported}">
+            <TextBlock Classes="FieldLabel" Text="{Binding L.StartBlock}" />
+            <TextBox Classes="Mono" Width="80" Text="{Binding StartBlockText}" />
+            <TextBlock Classes="FieldLabel" Text="{Binding L.BlockCount}" Margin="10,0,0,0" />
+            <TextBox Classes="Mono" Width="80" Text="{Binding BlockCountText}" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Spacing="6" IsVisible="{Binding HasProgress}" Margin="0,4,0,0">
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6" />
+          <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding TelemetryText}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Local Backup Archive Library -->
+    <Border Grid.Row="2" Classes="Card" Padding="0" ClipToBounds="True" VerticalAlignment="Top">
+      <Grid RowDefinitions="Auto,Auto,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,14,16,10">
+          <TextBlock Classes="SectionTitle" Text="{Binding L.LocalBackups}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+            <Button Content="{Binding L.Refresh}" Command="{Binding ReloadArchivesCommand}" Classes="Ghost" />
+            <Button Content="{Binding L.Verify}" Command="{Binding VerifySelectedCommand}" Classes="Ghost" />
+            <Button Content="{Binding L.Restore}"
+                    Command="{Binding RequestRestoreConfirmationCommand}"
+                    Theme="{DynamicResource OutlineButton}"
+                    IsEnabled="{Binding CanRestoreNow}"
+                    IsVisible="{Binding IsRawSupported}"
+                    Margin="4,0,0,0" />
+          </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Classes="BannerWarn" Margin="20,0,20,12" IsVisible="{Binding ConfirmRestoreVisible}">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{Binding L.ConfirmRestorePrompt}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,16,0" />
+              <CheckBox Content="{Binding L.IncludeBootBlocks}" IsChecked="{Binding AllowProtectedRestore}" VerticalAlignment="Center" />
+            </WrapPanel>
+            <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmRestoreCommand}" Classes="PrimaryAction" />
+            <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelRestoreConfirmationCommand}" Classes="Ghost" />
+          </Grid>
+        </Border>
+
+        <DataGrid Grid.Row="2"
+                  x:Name="ArchivesGrid"
+                  ItemsSource="{Binding Archives}"
+                  SelectedItem="{Binding SelectedArchive}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  GridLinesVisibility="Horizontal"
+                  HorizontalScrollBarVisibility="Auto"
+                  MinHeight="110"
+                  MaxHeight="300">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="时间" Binding="{Binding CreatedText}" Width="140" />
+            <DataGridTextColumn Header="机型" Binding="{Binding ModelText}" Width="118" />
+            <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="80" />
+            <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="92" />
+            <DataGridTextColumn Header="范围" Binding="{Binding RangeText}" Width="76" />
+            <DataGridTextColumn Header="坏页" Binding="{Binding BadEccText}" Width="58" />
+            <DataGridTextColumn Header="SHA-256" Binding="{Binding ShortSha}" Width="*" MinWidth="112" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

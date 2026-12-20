@@ -1,0 +1,11 @@
+namespace FlintOS.Manager.Core.Models;
+
+public enum DeviceConnectionMode
+{
+    Unknown = 0,
+    BootRomHid = 1,
+    EdbLoader = 2,
+    MassStorage = 3,
+    PrimeNormalHid = 4,
+    PrimeRecoveryHid = 5,
+}

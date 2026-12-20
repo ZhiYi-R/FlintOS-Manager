@@ -1,0 +1,217 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FlintOS.Manager.App.Services;
+using FlintOS.Manager.Core.Models;
+using FlintOS.Manager.Core.Services;
+using FlintOS.Manager.Devices.Hp39gii;
+
+namespace FlintOS.Manager.App.ViewModels;
+
+public sealed partial class FirmwareFlashViewModel : PageViewModelBase
+{
+    private readonly IDeviceManagerService _deviceManager;
+    private readonly IStoragePickerService _picker;
+    private readonly IOperationLogService _log;
+
+    public override string PageKey => "flash";
+    public LocalizationService L { get; }
+    public Func<string, Func<IProgress<FlashOperationProgress>, CancellationToken, Task>, Task>? RunOperation { get; set; }
+
+    public ObservableCollection<string> BundleResults { get; } = new();
+    public bool HasBundleResults => BundleResults.Count > 0;
+
+    [ObservableProperty] private DeviceDescriptor? _device;
+    [ObservableProperty] private bool _isPrimeSelected;
+    [ObservableProperty] private bool _isUnsupportedPrimeG2;
+    [ObservableProperty] private bool _isBusy;
+
+    public bool Is39giiSelected => !IsPrimeSelected;
+    public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } && !IsUnsupportedPrimeG2 && !IsBusy;
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        if (value) ConfirmFlashVisible = false;
+        OnPropertyChanged(nameof(CanFlash39gii));
+    }
+
+    // HP 39GII fields
+    [ObservableProperty] private bool _flashOsLoader = true;
+    [ObservableProperty] private string _osLoaderPath = string.Empty;
+    [ObservableProperty] private bool _flashSystem = true;
+    [ObservableProperty] private string _systemPath = string.Empty;
+    [ObservableProperty] private bool _bootLoaderToRamFirst = true;
+    [ObservableProperty] private bool _rebootAfterFlash = true;
+    [ObservableProperty] private bool _confirmFlashVisible;
+
+    // HP Prime Rev.C bundler fields
+    [ObservableProperty] private string _primeStockDir = string.Empty;
+    [ObservableProperty] private string _primeCustomPayloadPath = string.Empty;
+    [ObservableProperty] private string _primeOutputDir;
+
+    [ObservableProperty] private bool _hasProgress;
+    [ObservableProperty] private double _progressPercent;
+    [ObservableProperty] private string _progressDetail = string.Empty;
+
+    public FirmwareFlashViewModel(
+        IDeviceManagerService deviceManager,
+        IStoragePickerService picker,
+        IOperationLogService log,
+        LocalizationService loc)
+    {
+        _deviceManager = deviceManager;
+        _picker = picker;
+        _log = log;
+        L = loc;
+
+        _osLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii-OSLoader.sb") ?? string.Empty;
+        _systemPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii.sys") ?? string.Empty;
+        _primeOutputDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "FlintOS-PrimeBundle");
+    }
+
+    partial void OnIsPrimeSelectedChanged(bool value) => OnPropertyChanged(nameof(Is39giiSelected));
+
+    public void SetDevice(DeviceDescriptor? device)
+    {
+        Device = device;
+        IsUnsupportedPrimeG2 = device?.Model == CalculatorModel.HpPrimeG2;
+        if (device?.Model == CalculatorModel.HpPrimeRevC)
+        {
+            IsPrimeSelected = true;
+        }
+        else if (device?.Model == CalculatorModel.Hp39gii)
+        {
+            IsPrimeSelected = false;
+        }
+        ConfirmFlashVisible = false;
+        OnPropertyChanged(nameof(CanFlash39gii));
+    }
+
+    public void UpdateProgress(FlashOperationProgress p)
+    {
+        HasProgress = true;
+        ProgressPercent = p.Percentage;
+        string stage = L.IsChinese ? p.Stage.Replace("Flash ", "烧录 ", StringComparison.Ordinal) : p.Stage;
+        ProgressDetail = $"{stage}  ·  {p.Message}";
+    }
+
+    public void RefreshLocalizedText() => SetDevice(Device);
+
+    [RelayCommand]
+    private void Select39gii() => IsPrimeSelected = false;
+
+    [RelayCommand]
+    private void SelectPrime() => IsPrimeSelected = true;
+
+    [RelayCommand]
+    private async Task BrowseOsLoaderAsync()
+    {
+        string? file = await _picker.PickOpenFileAsync("OSLoader.sb", ["sb"]).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(file)) OsLoaderPath = file;
+    }
+
+    [RelayCommand]
+    private async Task BrowseSystemImageAsync()
+    {
+        string? file = await _picker.PickOpenFileAsync("FlintOS.sys", ["sys", "bin"]).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(file)) SystemPath = file;
+    }
+
+    [RelayCommand]
+    private void AutoFill39giiBuild()
+    {
+        OsLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii-OSLoader.sb") ?? OsLoaderPath;
+        SystemPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii.sys") ?? SystemPath;
+        _log.Info("Flash", "Loaded local HP 39GII build paths.");
+    }
+
+    [RelayCommand]
+    private void RequestFlashConfirmation()
+    {
+        if (CanFlash39gii) ConfirmFlashVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelFlashConfirmation() => ConfirmFlashVisible = false;
+
+    [RelayCommand]
+    private async Task ConfirmFlashAsync()
+    {
+        ConfirmFlashVisible = false;
+        if (Device is null || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        var images = new List<FirmwareImageItem>();
+        if (FlashOsLoader && !string.IsNullOrWhiteSpace(OsLoaderPath))
+        {
+            images.Add(new FirmwareImageItem("OSLoader.sb", OsLoaderPath, Hp39giiFlashLayout.OsLoaderPage, IsBootImage: true, Enabled: true));
+        }
+        if (FlashSystem && !string.IsNullOrWhiteSpace(SystemPath))
+        {
+            images.Add(new FirmwareImageItem("FlintOS.sys", SystemPath, Hp39giiFlashLayout.SystemPage, IsBootImage: false, Enabled: true));
+        }
+
+        var spec = new FirmwarePackageSpec(Device.Model, images, BootLoaderToRamFirst, RebootAfterFlash);
+        HasProgress = true;
+        ProgressPercent = 0;
+
+        await RunOperation(L.NavFlash, async (progress, ct) =>
+        {
+            var res = await backend.FlashFirmwareAsync(Device, spec, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BrowsePrimeStockDirAsync()
+    {
+        string? folder = await _picker.PickFolderAsync(L.StockDir).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(folder)) PrimeStockDir = folder;
+    }
+
+    [RelayCommand]
+    private async Task BrowsePrimePayloadAsync()
+    {
+        string? file = await _picker.PickOpenFileAsync(L.CustomPayload, ["bin", "rom"]).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(file)) PrimeCustomPayloadPath = file;
+    }
+
+    [RelayCommand]
+    private async Task BrowsePrimeOutputDirAsync()
+    {
+        string? folder = await _picker.PickFolderAsync(L.OutputDirectory).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(folder)) PrimeOutputDir = folder;
+    }
+
+    [RelayCommand]
+    private async Task StagePrimeBundleAsync()
+    {
+        if (RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(CalculatorModel.HpPrimeRevC);
+        if (backend is null) return;
+
+        var spec = new FirmwarePackageSpec(
+            CalculatorModel.HpPrimeRevC,
+            Array.Empty<FirmwareImageItem>(),
+            BootLoaderToRamFirst: false,
+            RebootAfterFlash: false,
+            StockFirmwareDirectory: PrimeStockDir,
+            CustomPayloadPath: string.IsNullOrWhiteSpace(PrimeCustomPayloadPath) ? null : PrimeCustomPayloadPath,
+            OutputDirectory: PrimeOutputDir);
+
+        await RunOperation(L.StageBundle, async (progress, ct) =>
+        {
+            var res = await backend.BundleFirmwareAsync(spec, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+            BundleResults.Clear();
+            foreach (var f in res.VerifiedFiles)
+            {
+                BundleResults.Add(f);
+            }
+            OnPropertyChanged(nameof(HasBundleResults));
+        }).ConfigureAwait(true);
+    }
+}

@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+             x:Class="FlintOS.Manager.App.Views.OverviewView"
+             x:DataType="vm:OverviewViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="16">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Classes="PageTitle" Text="{Binding L.NavOverview}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasDevice}">
+        <Button Content="{Binding L.EnterMsc}"
+                Command="{Binding SwitchToMscCommand}"
+                Theme="{DynamicResource OutlineButton}"
+                IsVisible="{Binding CanSwitchMsc}" />
+        <Button Content="{Binding L.Reboot}"
+                Command="{Binding RebootCommand}"
+                Theme="{DynamicResource OutlineButton}"
+                IsVisible="{Binding CanReboot}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Calm Disconnected State -->
+    <Border Grid.Row="1" Classes="Card" IsVisible="{Binding !HasDevice}" Padding="40" VerticalAlignment="Top">
+      <StackPanel HorizontalAlignment="Center" Spacing="16">
+        <TextBlock Text="{Binding L.NoDevicePlaceholder}"
+                   FontSize="16"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource SemiColorText0}"
+                   HorizontalAlignment="Center" />
+        <Button Content="{Binding L.RefreshDevices}"
+                Command="{Binding RefreshCommand}"
+                Classes="PrimaryAction"
+                HorizontalAlignment="Center"
+                Padding="20,8" />
+        <TextBlock Classes="Mono Muted"
+                   Text="{Binding L.OfflineHints}"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <!-- Connected State -->
+    <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="16" IsVisible="{Binding HasDevice}" VerticalAlignment="Top">
+      <Border Grid.Row="0" Classes="Card">
+        <Grid ColumnDefinitions="72,*,72,*" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="16">
+          <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.Model}" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ModelText}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Row="0" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.Mode}" />
+          <TextBlock Grid.Row="0" Grid.Column="3" Classes="Mono" Text="{Binding ModeText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="VID:PID" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding VidPidText}" FontSize="13" />
+          <TextBlock Grid.Row="1" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.PathLabel}" />
+          <TextBlock Grid.Row="1" Grid.Column="3" Classes="Mono" Text="{Binding PathText}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PathText}" />
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="1" Classes="Card" Padding="0" ClipToBounds="True">
+        <StackPanel>
+          <TextBlock Classes="SectionTitle" Text="{Binding L.PartitionsTitle}" Margin="20,16,20,10" />
+          <DataGrid x:Name="PartitionsGrid"
+                    ItemsSource="{Binding Partitions}"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    GridLinesVisibility="Horizontal"
+                    HorizontalScrollBarVisibility="Auto"
+                    CanUserReorderColumns="False"
+                    MaxHeight="360">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="分区" Binding="{Binding Name}" Width="1.5*" MinWidth="150" />
+              <DataGridTextColumn Header="块范围" Binding="{Binding BlockRange}" Width="105" />
+              <DataGridTextColumn Header="起始页" Binding="{Binding StartPage}" Width="95" />
+              <DataGridTextColumn Header="容量" Binding="{Binding SizeText}" Width="110" />
+              <DataGridTextColumn Header="属性" Binding="{Binding Protection}" Width="88" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

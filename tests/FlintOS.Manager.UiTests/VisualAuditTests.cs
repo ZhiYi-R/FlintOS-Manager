@@ -1,0 +1,388 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using FlintOS.Manager.App.Services;
+using FlintOS.Manager.App.ViewModels;
+using FlintOS.Manager.App.Views;
+using FlintOS.Manager.Core.Models;
+using FlintOS.Manager.Core.Services;
+using FlintOS.Manager.Devices.Hp39gii;
+using FlintOS.Manager.Devices.Transport;
+using Xunit;
+
+namespace FlintOS.Manager.UiTests;
+
+public sealed class VisualAuditTests
+{
+    private const string OutputDir =
+        "/home/zhiyi-r/.gemini/antigravity/brain/3b682532-a491-4978-81de-d61501d91c68/scratch/ui-audit";
+
+    private static readonly DeviceDescriptor Dev39Edb = new(
+        "hp39gii-edb:/dev/sda",
+        CalculatorModel.Hp39gii,
+        DeviceConnectionMode.EdbLoader,
+        "HP 39GII (EDB Loader)",
+        0xCAFE,
+        0x4003,
+        "/dev/sda",
+        "/run/media/user/EOSRECDISK",
+        null,
+        DeviceCapabilities.BackupRawFlash | DeviceCapabilities.RestoreRawFlash | DeviceCapabilities.FlashFlintOs | DeviceCapabilities.SwitchToMsc | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
+        "EDB loader ready");
+
+    private static readonly DeviceDescriptor Dev39Rom = new(
+        "hp39gii-rom:/dev/hidraw0",
+        CalculatorModel.Hp39gii,
+        DeviceConnectionMode.BootRomHid,
+        "HP 39GII (BootROM)",
+        0x066F,
+        0x3770,
+        "/dev/hidraw0",
+        null,
+        null,
+        DeviceCapabilities.BootRamLoader | DeviceCapabilities.BackupRawFlash | DeviceCapabilities.FlashFlintOs | DeviceCapabilities.DiagnosticProbe,
+        "STMP3770 BootROM");
+
+    private static readonly DeviceDescriptor Dev39Msc = new(
+        "hp39gii-msc:/dev/sdb",
+        CalculatorModel.Hp39gii,
+        DeviceConnectionMode.MassStorage,
+        "HP 39GII (MSC Data)",
+        0xCAFE,
+        0x4003,
+        "/dev/sdb",
+        "/run/media/user/FLINTDATA",
+        null,
+        DeviceCapabilities.ManageFiles,
+        "MSC data volume");
+
+    private static readonly DeviceDescriptor DevPrime = new(
+        "hpprime-g1:/dev/hidraw1",
+        CalculatorModel.HpPrimeRevC,
+        DeviceConnectionMode.PrimeNormalHid,
+        "HP Prime G1 Rev.C (1541)",
+        0x03F0,
+        0x1541,
+        "/dev/hidraw1",
+        null,
+        "5CD9180XYZ",
+        DeviceCapabilities.BackupLogical | DeviceCapabilities.BundleFirmware | DeviceCapabilities.DiagnosticProbe,
+        "Prime HID");
+
+    [AvaloniaFact]
+    public void CaptureAndVerifyAllPages()
+    {
+        Directory.CreateDirectory(OutputDir);
+
+        var (window, vm) = CreateFixture();
+        window.Width = 1120;
+        window.Height = 720;
+        window.Show();
+        Pump();
+
+        // 01: Overview disconnected (Light, 1120x720)
+        vm.IsDarkTheme = false;
+        SelectNav(vm, "overview");
+        vm.SelectedDevice = null;
+        vm.Devices.Clear();
+        CaptureAndAssertNoClipping(window, "01_overview_disconnected_light_1120.png");
+
+        // Populate mock devices for connected views
+        vm.Devices.Add(Dev39Edb);
+        vm.Devices.Add(Dev39Rom);
+        vm.Devices.Add(Dev39Msc);
+        vm.Devices.Add(DevPrime);
+
+        // 02: Overview connected 39GII EDB
+        vm.SelectedDevice = Dev39Edb;
+        SelectNav(vm, "overview");
+        CaptureAndAssertNoClipping(window, "02_overview_39gii_light_1120.png");
+
+        // 03: Backup 39GII EDB with archives & restore confirmation (idle)
+        SelectNav(vm, "backup");
+        PopulateArchives(vm.BackupVm, vm.L.IsChinese);
+        vm.IsBusy = false;
+        vm.BackupVm.HasProgress = false;
+        vm.BackupVm.ConfirmRestoreVisible = true;
+        CaptureAndAssertNoClipping(window, "03_backup_39gii_light_1120.png");
+        vm.BackupVm.ConfirmRestoreVisible = false;
+
+        // 04: Backup BootROM + OSLoader row + active progress (busy disables buttons & hides confirm)
+        vm.SelectedDevice = Dev39Rom;
+        SelectNav(vm, "backup");
+        PopulateArchives(vm.BackupVm, vm.L.IsChinese);
+        vm.BackupVm.IsRawSupported = true;
+        vm.IsBusy = true;
+        vm.BackupVm.RamLoaderPath = "/home/zhiyi-r/FlintOS/build/FlintOS-hp39gii-OSLoader.sb";
+        vm.BackupVm.UpdateProgress(new FlashOperationProgress("Backup NAND", 52_428_800, 134_217_728, 25600, 400, 2_140_000, TimeSpan.FromSeconds(38), "25600/65535"));
+        CaptureAndAssertNoClipping(window, "04_backup_bootrom_progress_light_1120.png");
+        vm.IsBusy = false;
+        vm.BackupVm.HasProgress = false;
+
+        // 05: Flash 39GII with confirm bar (idle)
+        vm.SelectedDevice = Dev39Edb;
+        SelectNav(vm, "flash");
+        vm.FlashVm.OsLoaderPath = "/home/zhiyi-r/FlintOS/build/FlintOS-hp39gii-OSLoader.sb";
+        vm.FlashVm.SystemPath = "/home/zhiyi-r/FlintOS/build/FlintOS-hp39gii.sys";
+        vm.FlashVm.HasProgress = false;
+        vm.FlashVm.ConfirmFlashVisible = true;
+        CaptureAndAssertNoClipping(window, "05_flash_39gii_light_1120.png");
+        vm.FlashVm.ConfirmFlashVisible = false;
+
+        // 06: Flash Prime Rev.C form + staged files
+        vm.SelectedDevice = DevPrime;
+        SelectNav(vm, "flash");
+        vm.FlashVm.PrimeStockDir = "/home/zhiyi-r/HP-Prime-G1-Stock";
+        vm.FlashVm.PrimeCustomPayloadPath = "/home/zhiyi-r/FlintOS-hpprime-g1.bin";
+        vm.FlashVm.BundleResults.Clear();
+        vm.FlashVm.BundleResults.Add("BXCBOOT0.BIN (262144 B, sha256:9f8e7d6c5b4a)");
+        vm.FlashVm.BundleResults.Add("PRIME_OS.ROM (8388608 B, sha256:1a2b3c4d5e6f)");
+        vm.FlashVm.BundleResults.Add("FlintOS-hpprime-g1.bin [payload] (524288 B, sha256:aa55cc33ee11)");
+        CaptureAndAssertNoClipping(window, "06_flash_prime_light_1120.png");
+
+        // 07: Files connected + inline prompt
+        vm.SelectedDevice = Dev39Msc;
+        SelectNav(vm, "files");
+        Pump();
+        vm.FilesVm.IsNamePromptVisible = true;
+        vm.FilesVm.NamePromptPlaceholder = "新建目录";
+        vm.FilesVm.NewItemName = "examples";
+        CaptureAndAssertNoClipping(window, "07_files_connected_light_1120.png");
+        vm.FilesVm.IsNamePromptVisible = false;
+
+        // 08: Files disconnected (EDB state with single Switch to MSC CTA)
+        vm.SelectedDevice = Dev39Edb;
+        SelectNav(vm, "files");
+        Pump();
+        CaptureAndAssertNoClipping(window, "08_files_empty_edb_light_1120.png");
+
+        // 09: Diagnostics + probe output + expanded console (chronological order)
+        vm.SelectedDevice = DevPrime;
+        SelectNav(vm, "diagnostics");
+        PopulateDiagnostics(vm.DiagnosticsVm);
+        vm.DiagnosticsVm.ProbeOutput = "CheckReady=FF | GetInfos=148 B\nStrings: HP_PRIME_REV_C | V2.1.14730\n0000: FA 01 00 00 00 8E 48 50 5F 50 52 49 4D 45 5F 52  ......HP_PRIME_R";
+        string now = DateTime.Now.ToString("HH:mm:ss");
+        vm.LogLines.Add(new DisplayLogLine(now, "INF", "HP39GII", "PING: PONG | FLASHINFO: 1024x64x2048", false, false));
+        vm.LogLines.Add(new DisplayLogLine(now, "INF", "HPPrime", "CheckReady=FF | GetInfos=148 B", false, false));
+        vm.IsConsoleExpanded = true;
+        CaptureAndAssertNoClipping(window, "09_diagnostics_console_light_1120.png");
+        vm.IsConsoleExpanded = false;
+
+        // 10: Overview Dark 960x600 (min window size, via real toggle property)
+        window.Width = 960;
+        window.Height = 600;
+        vm.IsDarkTheme = true;
+        vm.SelectedDevice = Dev39Edb;
+        SelectNav(vm, "overview");
+        CaptureAndAssertNoClipping(window, "10_overview_dark_960.png");
+
+        // 11: Backup Dark 960x600
+        SelectNav(vm, "backup");
+        PopulateArchives(vm.BackupVm, vm.L.IsChinese);
+        vm.BackupVm.HasProgress = false;
+        CaptureAndAssertNoClipping(window, "11_backup_dark_960.png");
+
+        // 12: Files English 960x600 Light
+        vm.IsDarkTheme = false;
+        vm.ToggleLanguageCommand.Execute(null);
+        vm.SelectedDevice = Dev39Msc;
+        SelectNav(vm, "files");
+        Pump();
+        CaptureAndAssertNoClipping(window, "12_files_en_960.png");
+
+        // 13: Diagnostics English 960x600 Light
+        SelectNav(vm, "diagnostics");
+        PopulateDiagnostics(vm.DiagnosticsVm);
+        vm.DiagnosticsVm.ProbeOutput = "PING: PONG | FLASHINFO: 1024 blocks x 64 pages x 2048 B";
+        CaptureAndAssertNoClipping(window, "13_diagnostics_en_960.png");
+
+        window.Close();
+    }
+
+    private static void SelectNav(MainWindowViewModel vm, string key)
+    {
+        vm.SelectedNavItem = vm.NavItems.First(n => n.Key == key);
+        Pump();
+    }
+
+    private static void Pump()
+    {
+        Dispatcher.UIThread.RunJobs();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void CaptureAndAssertNoClipping(MainWindow window, string fileName)
+    {
+        Pump();
+        window.UpdateLayout();
+        Pump();
+
+        var violations = FindClippingViolations(window);
+        string fullPath = Path.Combine(OutputDir, fileName);
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        frame!.Save(fullPath);
+
+        Assert.True(
+            violations.Count == 0,
+            $"{fileName} has {violations.Count} clipping violation(s):\n" + string.Join("\n", violations));
+    }
+
+    private static List<string> FindClippingViolations(MainWindow window)
+    {
+        var issues = new List<string>();
+        double maxW = window.Bounds.Width + 1.5;
+        double maxH = window.Bounds.Height + 1.5;
+
+        foreach (var visual in window.GetVisualDescendants())
+        {
+            if (visual is not Control ctrl || !ctrl.IsEffectivelyVisible || ctrl.Bounds.Width <= 0 || ctrl.Bounds.Height <= 0)
+            {
+                continue;
+            }
+
+            bool isTarget = ctrl is Button or TextBox or CheckBox or ComboBox ||
+                            (ctrl is Border b && b.Classes.Contains("Card"));
+            if (!isTarget)
+            {
+                continue;
+            }
+
+            if (ctrl.GetVisualAncestors().Any(a => a is DataGridRow or DataGridCellsPresenter or DataGridColumnHeadersPresenter or ScrollBar))
+            {
+                continue;
+            }
+
+            bool inVerticalScroll = ctrl.GetVisualAncestors().OfType<ScrollViewer>().Any();
+            Point? topLeft = ctrl.TranslatePoint(new Point(0, 0), window);
+            Point? bottomRight = ctrl.TranslatePoint(new Point(ctrl.Bounds.Width, ctrl.Bounds.Height), window);
+            if (topLeft is null || bottomRight is null)
+            {
+                continue;
+            }
+
+            if (bottomRight.Value.X > maxW)
+            {
+                string label = (ctrl as ContentControl)?.Content?.ToString() ?? ctrl.Name ?? ctrl.GetType().Name;
+                issues.Add($"Horizontal overflow: {ctrl.GetType().Name}('{label}') right={bottomRight.Value.X:F1} > window={window.Bounds.Width:F1}");
+            }
+            if (!inVerticalScroll && bottomRight.Value.Y > maxH)
+            {
+                string label = (ctrl as ContentControl)?.Content?.ToString() ?? ctrl.Name ?? ctrl.GetType().Name;
+                issues.Add($"Vertical overflow: {ctrl.GetType().Name}('{label}') bottom={bottomRight.Value.Y:F1} > window={window.Bounds.Height:F1}");
+            }
+        }
+
+        return issues;
+    }
+
+    private static void PopulateArchives(FlashBackupViewModel vm, bool isChinese)
+    {
+        var geom = Hp39giiFlashLayout.DefaultGeometry;
+        vm.Archives.Clear();
+        var m1 = new FlashBackupManifest(1, CalculatorModel.Hp39gii, BackupKind.RawNand, DateTimeOffset.Now.AddMinutes(-20), DeviceConnectionMode.EdbLoader, "hp39gii-nand-stock.bin", 134_217_728, "9a8b7c6d5e4f3210abcd1234", geom, 0, 1024, [], "clean");
+        var m2 = new FlashBackupManifest(1, CalculatorModel.HpPrimeRevC, BackupKind.LogicalArchive, DateTimeOffset.Now.AddHours(-3), DeviceConnectionMode.PrimeNormalHid, "hpprime-revc.hpbackup", 4_194_304, "11223344556677889900aabb", null, 0, 0, [], "ok");
+        vm.Archives.Add(new BackupRow(new FlashBackupArchiveEntry("/tmp/a.json", "/tmp/a.bin", m1), "2026-12-20 16:15", FormatHelpers.FormatModel(m1.CalculatorModel), FormatHelpers.FormatBackupKind(m1.BackupKind, isChinese), "128.00 MiB", "0..1023", "0", "9a8b7c6d5e4f"));
+        vm.Archives.Add(new BackupRow(new FlashBackupArchiveEntry("/tmp/b.json", "/tmp/b.hpbackup", m2), "2026-12-20 13:30", FormatHelpers.FormatModel(m2.CalculatorModel), FormatHelpers.FormatBackupKind(m2.BackupKind, isChinese), "4.00 MiB", "-", "0", "112233445566"));
+        vm.SelectedArchive = vm.Archives[0];
+    }
+
+    private static void PopulateDiagnostics(DiagnosticsViewModel vm)
+    {
+        vm.Entries.Clear();
+        vm.Entries.Add(new UsbDiagnosticEntry("HID", 0x066F, 0x3770, "Freescale", "STMP3770", "", "HP 39GII BootROM HID", "/dev/hidraw0"));
+        vm.Entries.Add(new UsbDiagnosticEntry("HID", 0x03F0, 0x1541, "HP", "HP Prime", "5CD9180XYZ", "HP Prime G1 (Rev.A/C)", "/dev/hidraw1"));
+        vm.Entries.Add(new UsbDiagnosticEntry("Block", 0, 0, "FlintOS", "EOSRECDISK", "", "HP 39GII EDB Virtual Disk", "/dev/sda"));
+        vm.Entries.Add(new UsbDiagnosticEntry("USB", 0xCAFE, 0x4003, "HP", "HP 39GII", "CNA00000000", "FlintOS USB CDC+MSC", "/sys/bus/usb/devices/1-2"));
+    }
+
+    private static (MainWindow Window, MainWindowViewModel Vm) CreateFixture()
+    {
+        var log = new OperationLogService();
+        var archives = new FakeArchiveService();
+        var hid = new FakeHidTransport();
+        var scanner = new UsbDiagnosticsScanner(hid);
+        var loc = new LocalizationService();
+        var picker = new NoOpPicker();
+        var backend39 = new FakeBackend(CalculatorModel.Hp39gii, "HP 39GII", Hp39giiFlashLayout.DefaultGeometry);
+        var backendPrime = new FakeBackend(CalculatorModel.HpPrimeRevC, "HP Prime G1 Rev.C", Hp39giiFlashLayout.DefaultGeometry);
+        var manager = new DeviceManagerService([backend39, backendPrime], log);
+
+        var overviewVm = new OverviewViewModel(manager, log, loc);
+        var backupVm = new FlashBackupViewModel(manager, archives, picker, log, loc);
+        var flashVm = new FirmwareFlashViewModel(manager, picker, log, loc);
+        var filesVm = new FileManagerViewModel(manager, picker, log, loc);
+        var diagVm = new DiagnosticsViewModel(scanner, manager, picker, log, loc);
+        var mainVm = new MainWindowViewModel(manager, log, loc, overviewVm, backupVm, flashVm, filesVm, diagVm);
+        var window = new MainWindow { DataContext = mainVm };
+        return (window, mainVm);
+    }
+
+    private sealed class NoOpPicker : IStoragePickerService
+    {
+        public Task<string?> PickOpenFileAsync(string title, IReadOnlyList<string>? extensions = null) => Task.FromResult<string?>(null);
+        public Task<string?> PickSaveFileAsync(string title, string suggestedName, string? defaultExtension = null) => Task.FromResult<string?>(null);
+        public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
+    }
+
+    private sealed class FakeHidTransport : IHidTransport
+    {
+        public IReadOnlyList<HidDeviceDescriptor> Enumerate(ushort? vendorId = null, ushort? productId = null) => [];
+        public IHidStream Open(HidDeviceDescriptor device) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeArchiveService : IBackupArchiveService
+    {
+        public Task<string> WriteManifestAsync(string imagePath, FlashBackupManifest manifest, CancellationToken ct = default) => Task.FromResult(imagePath + ".json");
+        public Task<IReadOnlyList<FlashBackupArchiveEntry>> ScanDirectoryAsync(string directory, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FlashBackupArchiveEntry>>([]);
+        public Task<BackupVerificationResult> VerifyArchiveAsync(FlashBackupArchiveEntry entry, CancellationToken ct = default) => Task.FromResult(new BackupVerificationResult(true, "ok", entry.Manifest.Sha256, entry.Manifest.Sha256));
+        public BackupVerificationResult CheckRestoreCompatibility(FlashBackupArchiveEntry entry, CalculatorModel targetModel, FlashGeometry? targetGeometry) => new(true, "ok", null, null);
+    }
+
+    private sealed class FakeBackend(CalculatorModel model, string name, FlashGeometry geometry) : ICalculatorBackend
+    {
+        public CalculatorModel Model => model;
+        public string DisplayName => name;
+        public FlashGeometry DefaultGeometry => geometry;
+        public bool Supports(DeviceDescriptor device) => device.Model == model;
+        public Task<IReadOnlyList<DeviceDescriptor>> DiscoverAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DeviceDescriptor>>([]);
+        public Task<FlashGeometry> QueryGeometryAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(geometry);
+        public Task<OperationResult> BootRamLoaderAsync(DeviceDescriptor device, string loaderPath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<FlashBackupResult> BackupRawFlashAsync(DeviceDescriptor device, string outputDirectory, uint? startBlock, uint? blockCount, string? ramLoaderPath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(new FlashBackupResult(true, "", "", null, [], "ok"));
+        public Task<OperationResult> RestoreRawFlashAsync(DeviceDescriptor device, FlashBackupArchiveEntry archive, bool allowProtectedBlocks, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<FlashBackupResult> BackupLogicalAsync(DeviceDescriptor device, string outputDirectory, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(new FlashBackupResult(true, "", "", null, [], "ok"));
+        public Task<OperationResult> FlashFirmwareAsync(DeviceDescriptor device, FirmwarePackageSpec spec, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<PrimeBundleResult> BundleFirmwareAsync(FirmwarePackageSpec spec, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(new PrimeBundleResult(true, "", "", [], "ok"));
+        public Task<ICalculatorFileSystem> OpenFileSystemAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult<ICalculatorFileSystem>(new FakeFileSystem());
+        public Task<OperationResult> SwitchToMscAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+    }
+
+    private sealed class FakeFileSystem : ICalculatorFileSystem
+    {
+        public string RootLabel => "FlintOS";
+        public string MountPath => "/mnt/fake";
+        public long TotalBytes => 113_246_208;
+        public long FreeBytes => 99_614_720;
+        public Task<IReadOnlyList<RemoteFileEntry>> ListAsync(string relativePath, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<RemoteFileEntry>>([
+                new("apps", "apps", true, 0, DateTimeOffset.Now.AddDays(-1)),
+                new("notes", "notes", true, 0, DateTimeOffset.Now.AddHours(-6)),
+                new("config.ini", "config.ini", false, 512, DateTimeOffset.Now.AddMinutes(-30)),
+                new("matrix_lab.cas", "matrix_lab.cas", false, 18_432, DateTimeOffset.Now.AddMinutes(-12)),
+                new("bode_plot.png", "bode_plot.png", false, 24_576, DateTimeOffset.Now.AddMinutes(-5)),
+            ]);
+        public Task DownloadAsync(string relativePath, string localDestinationPath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task UploadAsync(string localSourcePath, string targetDirectoryRelativePath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task CreateDirectoryAsync(string relativePath, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DeleteAsync(string relativePath, bool recursive, CancellationToken ct = default) => Task.CompletedTask;
+        public Task RenameAsync(string relativePath, string newName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task EjectAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

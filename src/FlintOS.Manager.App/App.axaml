@@ -1,0 +1,11 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:semi="https://irihi.tech/semi"
+             x:Class="FlintOS.Manager.App.App"
+             RequestedThemeVariant="Light">
+  <Application.Styles>
+    <semi:SemiTheme Locale="zh-CN" />
+    <StyleInclude Source="avares://Semi.Avalonia.DataGrid/Index.axaml" />
+    <StyleInclude Source="avares://FlintOS.Manager.App/Styles/AppTokens.axaml" />
+  </Application.Styles>
+</Application>

@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+             x:Class="FlintOS.Manager.App.Views.DiagnosticsView"
+             x:DataType="vm:DiagnosticsViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="16" VerticalAlignment="Top">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Classes="PageTitle" Text="{Binding L.NavDiagnostics}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <Button Content="{Binding L.Scan}" Command="{Binding ScanCommand}" Classes="Ghost" />
+        <Button Content="{Binding L.ExportUdev}" Command="{Binding ExportUdevRulesCommand}" Classes="Ghost" />
+        <Button Content="{Binding L.ProtocolProbe}" Command="{Binding ProbeSelectedDeviceCommand}" Classes="PrimaryAction" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="Card" Padding="0" ClipToBounds="True">
+      <DataGrid x:Name="DiagnosticsGrid"
+                ItemsSource="{Binding Entries}"
+                AutoGenerateColumns="False"
+                IsReadOnly="True"
+                GridLinesVisibility="Horizontal"
+                HorizontalScrollBarVisibility="Auto"
+                MinHeight="120"
+                MaxHeight="300">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="传输" Binding="{Binding Transport}" Width="88" />
+          <DataGridTextColumn Header="VID:PID" Binding="{Binding VidPid}" Width="100" />
+          <DataGridTextColumn Header="厂商" Binding="{Binding Manufacturer}" Width="86" />
+          <DataGridTextColumn Header="产品" Binding="{Binding Product}" Width="106" />
+          <DataGridTextColumn Header="识别" Binding="{Binding MatchDescription}" Width="1.25*" MinWidth="168" />
+          <DataGridTextColumn Header="路径" Binding="{Binding Path}" Width="*" MinWidth="135" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <Border Grid.Row="2" Classes="Card" MaxHeight="160" IsVisible="{Binding HasProbeOutput}">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <SelectableTextBlock Classes="MonoLog" Text="{Binding ProbeOutput}" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

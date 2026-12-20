@@ -1,0 +1,230 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+        xmlns:views="using:FlintOS.Manager.App.Views"
+        xmlns:models="using:FlintOS.Manager.Core.Models"
+        xmlns:svc="using:FlintOS.Manager.App.Services"
+        x:Class="FlintOS.Manager.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="FlintOS Manager"
+        Width="1120" Height="720"
+        MinWidth="920" MinHeight="600"
+        Background="{DynamicResource SemiColorBackground0}">
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
+      <views:OverviewView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FlashBackupViewModel}">
+      <views:FlashBackupView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FirmwareFlashViewModel}">
+      <views:FirmwareFlashView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FileManagerViewModel}">
+      <views:FileManagerView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}">
+      <views:DiagnosticsView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Grid ColumnDefinitions="196,*" RowDefinitions="52,*,Auto,34">
+    <!-- Left Navigation Rail -->
+    <Border Grid.RowSpan="4"
+            Grid.Column="0"
+            Background="{DynamicResource SemiColorBackground1}"
+            BorderBrush="{DynamicResource SemiColorBorder}"
+            BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="52,*,34">
+        <Border Grid.Row="0"
+                Padding="16,0"
+                BorderBrush="{DynamicResource SemiColorBorder}"
+                BorderThickness="0,0,0,1">
+          <TextBlock Text="FlintOS Manager"
+                     FontSize="15"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource SemiColorText0}" />
+        </Border>
+
+        <ListBox Grid.Row="1"
+                 Classes="NavList"
+                 ItemsSource="{Binding NavItems}"
+                 SelectedItem="{Binding SelectedNavItem}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NavItem">
+              <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <PathIcon Width="16" Height="16"
+                          Data="{Binding IconData, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                          Foreground="{DynamicResource SemiColorText1}" />
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Border Grid.Row="2"
+                BorderBrush="{DynamicResource SemiColorBorder}"
+                BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="*,1,*">
+            <Button Grid.Column="0"
+                    Content="{Binding ThemeToggleLabel}"
+                    Command="{Binding ToggleThemeCommand}"
+                    Classes="Ghost"
+                    FontSize="12"
+                    CornerRadius="0"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center" />
+            <Rectangle Grid.Column="1" Fill="{DynamicResource SemiColorBorder}" Margin="0,7" />
+            <Button Grid.Column="2"
+                    Content="{Binding L.LanguageToggle}"
+                    Command="{Binding ToggleLanguageCommand}"
+                    Classes="Ghost"
+                    FontSize="12"
+                    CornerRadius="0"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Top Device Bar -->
+    <Border Grid.Row="0"
+            Grid.Column="1"
+            Background="{DynamicResource SemiColorBackground1}"
+            BorderBrush="{DynamicResource SemiColorBorder}"
+            BorderThickness="0,0,0,1"
+            Padding="20,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <Ellipse Grid.Column="0"
+                 Width="8" Height="8"
+                 Margin="0,0,12,0"
+                 VerticalAlignment="Center"
+                 Fill="{Binding ConnectionDotBrush}" />
+
+        <ComboBox Grid.Column="1"
+                  ItemsSource="{Binding Devices}"
+                  SelectedItem="{Binding SelectedDevice}"
+                  PlaceholderText="{Binding L.NoDevicePlaceholder}"
+                  MinWidth="240"
+                  MaxWidth="480"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="models:DeviceDescriptor">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
+                <TextBlock Classes="Mono Muted" Text="{Binding VidPid}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+
+        <Button Grid.Column="2"
+                Content="{Binding L.Cancel}"
+                Command="{Binding CancelActiveOperationCommand}"
+                IsVisible="{Binding IsBusy}"
+                Theme="{DynamicResource OutlineButton}"
+                Foreground="{DynamicResource SemiColorDanger}"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center" />
+
+        <Button Grid.Column="3"
+                Command="{Binding RefreshDevicesCommand}"
+                IsEnabled="{Binding !IsBusy}"
+                Classes="Ghost"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Width="14" Height="14"
+                      Data="{Binding Source={x:Static vm:UiIcons.Refresh}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                      Foreground="{DynamicResource SemiColorText1}" />
+            <TextBlock Text="{Binding L.Refresh}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Main Page Content -->
+    <ContentControl Grid.Row="1"
+                    Grid.Column="1"
+                    Content="{Binding CurrentPage}"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"
+                    Padding="24,20" />
+
+    <!-- Expanded Log Drawer (sits ABOVE the pinned status bar so sidebar footer stays aligned!) -->
+    <Border Grid.Row="2"
+            Grid.Column="1"
+            IsVisible="{Binding IsConsoleExpanded}"
+            BorderBrush="{DynamicResource SemiColorBorder}"
+            BorderThickness="0,1,0,0"
+            Background="{DynamicResource SemiColorBackground1}"
+            Height="168">
+      <Grid RowDefinitions="Auto,*">
+        <Border Grid.Row="0"
+                BorderBrush="{DynamicResource SemiColorBorder}"
+                BorderThickness="0,0,0,1"
+                Padding="16,4">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="{Binding L.Logs}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource SemiColorText1}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+              <Button Content="{Binding L.Copy}" Click="OnCopyLogsClick" Classes="Ghost" FontSize="12" Padding="8,3" />
+              <Button Content="{Binding L.Export}" Click="OnExportLogsClick" Classes="Ghost" FontSize="12" Padding="8,3" />
+              <Button Content="{Binding L.Clear}" Command="{Binding ClearLogsCommand}" Classes="Ghost" FontSize="12" Padding="8,3" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" Background="{DynamicResource SemiColorBackground0}">
+          <ItemsControl ItemsSource="{Binding LogLines}" Margin="16,6,16,8">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DisplayLogLine">
+                <Grid ColumnDefinitions="68,38,104,*" Margin="0,2">
+                  <TextBlock Grid.Column="0" Classes="MonoLog" Foreground="{DynamicResource SemiColorText2}" Text="{Binding TimestampText}" />
+                  <TextBlock Grid.Column="1" Classes="MonoLog" FontWeight="SemiBold" Foreground="{DynamicResource SemiColorText1}" Text="{Binding LevelText}" />
+                  <TextBlock Grid.Column="2" Classes="MonoLog" Foreground="{DynamicResource SemiColorText2}" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />
+                  <SelectableTextBlock Grid.Column="3" Classes="MonoLog" Foreground="{DynamicResource SemiColorText0}" Text="{Binding Message}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- Pinned Bottom Status Bar (34px, aligned with sidebar footer divider) -->
+    <Border Grid.Row="3"
+            Grid.Column="1"
+            Background="{DynamicResource SemiColorBackground1}"
+            BorderBrush="{DynamicResource SemiColorBorder}"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto" Margin="20,0,10,0">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding StatusMessage}"
+                   FontSize="12"
+                   Foreground="{DynamicResource SemiColorText2}"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+
+        <Button Grid.Column="1"
+                Command="{Binding ToggleConsoleCommand}"
+                Classes="Ghost"
+                Padding="8,3"
+                VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Width="14" Height="14"
+                      Data="{Binding Source={x:Static vm:UiIcons.Console}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                      Foreground="{DynamicResource SemiColorText2}" />
+            <TextBlock Text="{Binding L.Logs}" FontSize="12" Foreground="{DynamicResource SemiColorText1}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

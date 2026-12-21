@@ -155,8 +155,8 @@ public sealed partial class LocalizationService : ObservableObject
     public string NandSelfTest => T("NAND 自检", "NAND Self-Test");
     public string RestoreStock => T("恢复官方 OS", "Restore Stock");
     public string BootRam => T("RAM 启动", "RAM Boot");
-    public string ConfirmPrimeFlashPrompt => T("确认将 PRIME_OS.ROM 写入 1 MiB 槽位？", "Write PRIME_OS.ROM to the 1 MiB slot?");
-    public string ConfirmPrimeRestorePrompt => T("确认从官方固件恢复 PRIME_OS.ROM？", "Restore stock PRIME_OS.ROM from source?");
+    public string ConfirmPrimeFlashPrompt => T("确认将 Bootloader 写入 1 MiB 引导槽位？", "Write Bootloader to the 1 MiB boot slot?");
+    public string ConfirmPrimeRestorePrompt => T("确认从官方固件恢复原厂系统？", "Restore stock HP Prime OS from source?");
     public string ConfirmPrimeFlashOsPrompt => T("确认将 FLINTOS.ROM 写入 NAND FAT16？", "Write FLINTOS.ROM to NAND FAT16?");
     public string ConfirmPrimeFormatFatPrompt => T("确认格式化 FAT16 分区？（清空现有文件）", "Format FAT16 volume? (Erases existing files)");
     public string ReadOnlyBadge => T("只读", "RO");

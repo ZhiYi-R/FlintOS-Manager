@@ -11,10 +11,10 @@
 | 型号 | 状态 | 能力 |
 | :--- | :--- | :--- |
 | **HP 39GII** (`STMP3770`) | 完整支持 | BootROM HID RAM 启动（`066f:3770`）、EDB `FLASHINFO` / `READP` 128 MiB 原始 NAND 备份与恢复、`OSLoader.sb` / `FlintOS.sys` 烧录（含 `BUFCHK` 重试与 `MKNCB`）、USB MSC 文件管理（支持 MBR 分区与 superfloppy 卷）、重启控制 |
-| **HP Prime G1 Rev.C** (`S3C2416`) | 完整支持 | BXCBOOT0 恢复模式（`03f0:0441` MSC BOT）探测、安全 1 MiB `PRIME_OS.ROM` 烧录、官方 OS 校验恢复与重启；FlintOS 系统模式（`cafe:4003` `FF/F1/02`）识别、状态探测与远程重启进入 Bootloader；FlintOS Bootloader（`cafe:4003` `FF/F1/01`）`FLINTOS.ROM` DDR RAM 启动、NAND FAT16 持久化烧录（物理回读 CRC-32 校验）、FAT16 格式化、NAND 4-bit ECC 尾块自检、虚拟 NAND 导出（每 128 KiB CRC-32 校验）与只读 FAT16 文件浏览/下载；纯 C# 双启动包构建；官方 HID（`03f0:1541`/`0441`）诊断与 `0xF9` 逻辑备份 |
+| **HP Prime G1 Rev.C** (`S3C2416`) | 完整支持 | BXCBOOT0 恢复模式（`03f0:0441` MSC BOT）探测、安全 1 MiB `FlintOS-prime-revc-bootloader.rom` 引导槽位烧录、官方 OS 校验恢复与重启；FlintOS 系统模式（`cafe:4003` `FF/F1/02`）识别、状态探测与远程重启进入 Bootloader；FlintOS Bootloader（`cafe:4003` `FF/F1/01`）`FLINTOS.ROM` DDR RAM 启动、NAND FAT16 持久化烧录（物理回读 CRC-32 校验）、FAT16 格式化、NAND 4-bit ECC 尾块自检、虚拟 NAND 导出（每 128 KiB CRC-32 校验）与只读 FAT16 文件浏览/下载；纯 C# 双启动包构建；官方 HID（`03f0:1541`/`0441`）诊断与 `0xF9` 逻辑备份 |
 | **HP Prime G2** (`i.MX6ULL`) | 仅识别 | 识别（`03f0:2441`）并提示，防止误刷 G1 固件镜像 |
 
-> 注：HP Prime Rev.C 的原生 USB Bulk 传输当前基于 Linux `usbdevfs` 实现；BXCBOOT0 写操作仅允许 `0x00000000..0x000FFFFF`（1 MiB `PRIME_OS.ROM` 槽位）并无条件屏蔽 Bootloader 更新操作码 `0x0000BEC6` / `0x0000BEC7`。
+> 注：HP Prime Rev.C 的原生 USB Bulk 传输当前基于 Linux `usbdevfs` 实现；BXCBOOT0 写操作仅允许 `0x00000000..0x000FFFFF`（1 MiB 引导槽位）并无条件屏蔽 Bootloader 更新操作码 `0x0000BEC6` / `0x0000BEC7`。
 
 ## 工程结构
 

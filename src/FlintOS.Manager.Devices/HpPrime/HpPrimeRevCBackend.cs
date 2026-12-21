@@ -40,7 +40,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             PageSizeBytes: 2048,
             Partitions:
             [
-                new("PRIME_OS.ROM", 0, 8, 64, 2048, IsProtected: false, "1 MiB OS slot (Bootloader / stock OS)"),
+                new("Bootloader / OS", 0, 8, 64, 2048, IsProtected: false, "1 MiB boot slot (Bootloader / stock OS)"),
                 new("PRIME_MASTER.DAT", 8, 32, 64, 2048, IsProtected: true, "Stock master system image"),
                 new("FAT16 (FLINTOS.ROM)", 40, totalBlocks - 41, 64, 2048, IsProtected: false, "FAT16 volume starting at 0x00502000"),
                 new("Tail Reserved", totalBlocks - 1, 1, 64, 2048, IsProtected: true, "Reserved factory tail block"),
@@ -121,7 +121,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                               DeviceCapabilities.BundleFirmware |
                               DeviceCapabilities.Reboot |
                               DeviceCapabilities.DiagnosticProbe,
-                Notes: "USB MSC recovery (Symb+Reset). Safe 1 MiB PRIME_OS.ROM write and stock restore."));
+                Notes: "USB MSC recovery (Symb+Reset). Safe 1 MiB boot slot write and stock OS restore."));
         }
 
         foreach (var h in _hid.Enumerate(PrimeHidProtocol.VendorIdHp))
@@ -298,7 +298,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         bool allowProtectedBlocks,
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default) =>
-        Task.FromResult(OperationResult.Fail("Full raw NAND restore is disabled on HP Prime Rev.C for safety; only the 1 MiB PRIME_OS.ROM slot is writable via BXCBOOT0 recovery."));
+        Task.FromResult(OperationResult.Fail("Full raw NAND restore is disabled on HP Prime Rev.C for safety; only the 1 MiB boot slot is writable via BXCBOOT0 recovery."));
 
     public async Task<FlashBackupResult> BackupLogicalAsync(
         DeviceDescriptor device,
@@ -386,7 +386,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             var info = await Task.Run(() => cli.GetInfo(), ct).ConfigureAwait(false);
             if (!info.IsNandWritable)
             {
-                return OperationResult.Fail("Bootloader NAND is read-only; flash an RW PRIME_OS.ROM first.");
+                return OperationResult.Fail("Bootloader NAND is read-only; flash an RW Bootloader first.");
             }
             if (!info.IsFatMounted)
             {
@@ -405,7 +405,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
         if (device.Mode != DeviceConnectionMode.PrimeRecoveryMsc)
         {
-            return OperationResult.Fail("Direct PRIME_OS.ROM flashing requires Recovery Mode (03F0:0441 MSC; hold Symb + Reset).");
+            return OperationResult.Fail("Direct Bootloader flashing requires Recovery Mode (03F0:0441 MSC; hold Symb + Reset).");
         }
 
         var usbDev = FindRecoveryDevice(device);
@@ -420,7 +420,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         if (spec.RestoreStockFromSource)
         {
             (romData, label, note) = PrimeBxcBoot0Client.LoadStockPrimeOsRom(spec.StockFirmwareDirectory ?? string.Empty);
-            _log.Info("HPPrime", $"Restoring stock PRIME_OS.ROM from {label} ({note})...");
+            _log.Info("HPPrime", $"Restoring stock HP Prime OS from {label} ({note})...");
         }
         else
         {
@@ -429,12 +429,12 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                 : spec.Images.FirstOrDefault(i => i.Enabled && !string.IsNullOrWhiteSpace(i.FilePath))?.FilePath;
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
-                return OperationResult.Fail($"PRIME_OS.ROM file not found: {path}");
+                return OperationResult.Fail($"Bootloader image not found: {path}");
             }
             romData = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             label = path;
             note = $"MD5 {ChecksumUtils.ComputeMd5Hex(romData)}";
-            _log.Info("HPPrime", $"Flashing 1 MiB PRIME_OS.ROM slot from {label} ({note})...");
+            _log.Info("HPPrime", $"Flashing 1 MiB boot slot from {label} ({note})...");
         }
 
         await Task.Run(() =>
@@ -444,8 +444,8 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         }, ct).ConfigureAwait(false);
 
         string msg = spec.RestoreStockFromSource
-            ? $"Restored stock PRIME_OS.ROM ({note})."
-            : $"Flashed PRIME_OS.ROM to 1 MiB slot ({note}).";
+            ? $"Restored stock HP Prime OS ({note})."
+            : $"Flashed Bootloader to 1 MiB boot slot ({note}).";
         _log.Info("HPPrime", msg);
         return OperationResult.Ok(msg);
     }

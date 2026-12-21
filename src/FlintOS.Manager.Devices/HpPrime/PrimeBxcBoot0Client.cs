@@ -214,7 +214,7 @@ public sealed class PrimeBxcBoot0Client
         if (lba < 0 || (long)lba * 512L + data.Length > PrimePreamble.Slot1MiB)
         {
             throw new InvalidOperationException(
-                $"Refusing write outside 1 MiB PRIME_OS.ROM slot: 0x{(long)lba * 512L:X8}..0x{(long)lba * 512L + data.Length - 1:X8}.");
+                $"Refusing write outside 1 MiB boot slot: 0x{(long)lba * 512L:X8}..0x{(long)lba * 512L + data.Length - 1:X8}.");
         }
 
         ushort nsec = (ushort)(data.Length / 512);
@@ -319,7 +319,7 @@ public sealed class PrimeBxcBoot0Client
                 SetProgress(pct);
             }
             progress?.Report(new FlashOperationProgress(
-                "Flash PRIME_OS.ROM",
+                "Flash Bootloader",
                 off + len,
                 padded.Length,
                 (uint)((off + len) / 2048),

@@ -11,10 +11,10 @@ Cross-platform desktop utility for backing up calculator Flash memory, flashing 
 | Model | Status | Capabilities |
 | :--- | :--- | :--- |
 | **HP 39GII** (`STMP3770`) | Full | BootROM HID RAM-boot (`066f:3770`), EDB `FLASHINFO` / `READP` raw 128 MiB NAND backup & restore, `OSLoader.sb` / `FlintOS.sys` flashing with `BUFCHK` retry & `MKNCB`, USB MSC file manager (supports both MBR-partitioned and superfloppy volumes), reboot |
-| **HP Prime G1 Rev.C** (`S3C2416`) | Full | BXCBOOT0 recovery (`03f0:0441` MSC BOT) probe, safe 1 MiB `PRIME_OS.ROM` flash, verified stock OS restore, and reboot; FlintOS OS mode (`cafe:4003` `FF/F1/02`) detection, status probe, and remote reboot to Bootloader; FlintOS Bootloader (`cafe:4003` `FF/F1/01`) `FLINTOS.ROM` DDR RAM-boot, persistent NAND FAT16 flashing with readback CRC-32 verification, FAT16 formatting, NAND 4-bit ECC tail-block self-test, virtual NAND dump (per-128 KiB CRC-32 verified), and read-only FAT16 browse/download; pure-C# dual-boot bundler; stock HID (`03f0:1541`/`0441`) probe & `0xF9` logical backup |
+| **HP Prime G1 Rev.C** (`S3C2416`) | Full | BXCBOOT0 recovery (`03f0:0441` MSC BOT) probe, safe 1 MiB `FlintOS-prime-revc-bootloader.rom` boot-slot flash, verified stock OS restore, and reboot; FlintOS OS mode (`cafe:4003` `FF/F1/02`) detection, status probe, and remote reboot to Bootloader; FlintOS Bootloader (`cafe:4003` `FF/F1/01`) `FLINTOS.ROM` DDR RAM-boot, persistent NAND FAT16 flashing with readback CRC-32 verification, FAT16 formatting, NAND 4-bit ECC tail-block self-test, virtual NAND dump (per-128 KiB CRC-32 verified), and read-only FAT16 browse/download; pure-C# dual-boot bundler; stock HID (`03f0:1541`/`0441`) probe & `0xF9` logical backup |
 | **HP Prime G2** (`i.MX6ULL`) | Detection Only | Identified (`03f0:2441`) and warned so G1 images are never applied by mistake |
 
-> Note: Native USB bulk transport for HP Prime Rev.C currently uses Linux `usbdevfs`. BXCBOOT0 writes are strictly bounded to `0x00000000..0x000FFFFF` (1 MiB `PRIME_OS.ROM` slot) and unconditionally block bootloader-update opcodes `0x0000BEC6` / `0x0000BEC7`.
+> Note: Native USB bulk transport for HP Prime Rev.C currently uses Linux `usbdevfs`. BXCBOOT0 writes are strictly bounded to `0x00000000..0x000FFFFF` (1 MiB boot slot) and unconditionally block bootloader-update opcodes `0x0000BEC6` / `0x0000BEC7`.
 
 ## Architecture
 

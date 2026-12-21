@@ -96,7 +96,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
 
         _osLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii-OSLoader.sb") ?? string.Empty;
         _systemPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii.sys") ?? string.Empty;
-        _primeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("PRIME_OS.ROM") ?? string.Empty;
+        _primeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-prime-revc-bootloader.rom") ?? string.Empty;
         _primeCustomPayloadPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? string.Empty;
         _primeOutputDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -218,7 +218,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [RelayCommand]
     private async Task BrowsePrimeLoaderAsync()
     {
-        string? file = await _picker.PickOpenFileAsync("PRIME_OS.ROM", ["rom", "bin"]).ConfigureAwait(true);
+        string? file = await _picker.PickOpenFileAsync("FlintOS Bootloader (.rom)", ["rom", "bin"]).ConfigureAwait(true);
         if (!string.IsNullOrEmpty(file)) PrimeLoaderPath = file;
     }
 
@@ -246,7 +246,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [RelayCommand]
     private void AutoFillPrimeBuild()
     {
-        PrimeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("PRIME_OS.ROM") ?? PrimeLoaderPath;
+        PrimeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-prime-revc-bootloader.rom") ?? PrimeLoaderPath;
         PrimeCustomPayloadPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? PrimeCustomPayloadPath;
         _log.Info("Flash", "Loaded local HP Prime Rev.C build paths.");
     }

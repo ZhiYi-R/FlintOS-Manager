@@ -19,8 +19,9 @@ namespace FlintOS.Manager.UiTests;
 
 public sealed class VisualAuditTests
 {
-    private const string OutputDir =
-        "/home/zhiyi-r/.gemini/antigravity/brain/3b682532-a491-4978-81de-d61501d91c68/scratch/ui-audit";
+    private static readonly string OutputDir =
+        Environment.GetEnvironmentVariable("FLINTOS_UI_AUDIT_DIR")
+        ?? Path.Combine(Path.GetTempPath(), "flintos-manager-ui-audit");
 
     private static readonly DeviceDescriptor Dev39Edb = new(
         "hp39gii-edb:/dev/sda",
@@ -160,7 +161,7 @@ public sealed class VisualAuditTests
         PopulateArchives(vm.BackupVm, vm.L.IsChinese);
         vm.BackupVm.IsRawSupported = true;
         vm.IsBusy = true;
-        vm.BackupVm.RamLoaderPath = "/home/zhiyi-r/FlintOS/build/FlintOS-hp39gii-OSLoader.sb";
+        vm.BackupVm.RamLoaderPath = "/path/to/FlintOS/build/FlintOS-hp39gii-OSLoader.sb";
         vm.BackupVm.UpdateProgress(new FlashOperationProgress("Backup NAND", 52_428_800, 134_217_728, 25600, 400, 2_140_000, TimeSpan.FromSeconds(38), "25600/65535"));
         CaptureAndAssertNoClipping(window, "04_backup_bootrom_progress_light_1120.png");
         vm.IsBusy = false;
@@ -169,8 +170,8 @@ public sealed class VisualAuditTests
         // 05: Flash 39GII with confirm bar (idle)
         vm.SelectedDevice = Dev39Edb;
         SelectNav(vm, "flash");
-        vm.FlashVm.OsLoaderPath = "/home/zhiyi-r/FlintOS/build/FlintOS-hp39gii-OSLoader.sb";
-        vm.FlashVm.SystemPath = "/home/zhiyi-r/FlintOS/build/FlintOS-hp39gii.sys";
+        vm.FlashVm.OsLoaderPath = "/path/to/FlintOS/build/FlintOS-hp39gii-OSLoader.sb";
+        vm.FlashVm.SystemPath = "/path/to/FlintOS/build/FlintOS-hp39gii.sys";
         vm.FlashVm.HasProgress = false;
         vm.FlashVm.ConfirmFlashVisible = true;
         CaptureAndAssertNoClipping(window, "05_flash_39gii_light_1120.png");
@@ -179,9 +180,9 @@ public sealed class VisualAuditTests
         // 06: Flash Prime Rev.C (Recovery mode, dual-boot bundler + staged results)
         vm.SelectedDevice = DevPrimeRecovery;
         SelectNav(vm, "flash");
-        vm.FlashVm.PrimeLoaderPath = "/home/zhiyi-r/FlintOS/build/Prime/RevC/PRIME_OS.ROM";
-        vm.FlashVm.PrimeCustomPayloadPath = "/home/zhiyi-r/FlintOS/build/Prime/RevC/FLINTOS.ROM";
-        vm.FlashVm.PrimeStockDir = "/home/zhiyi-r/HP-Prime-G1-Stock.zip";
+        vm.FlashVm.PrimeLoaderPath = "/path/to/FlintOS/build/Prime/RevC/FlintOS-prime-revc-bootloader.rom";
+        vm.FlashVm.PrimeCustomPayloadPath = "/path/to/FlintOS/build/Prime/RevC/FLINTOS.ROM";
+        vm.FlashVm.PrimeStockDir = "/path/to/HP-Prime-G1-Stock.zip";
         vm.FlashVm.BundleResults.Clear();
         vm.FlashVm.BundleResults.Add("PRIME_OS.ROM (1048576 B, entry=0x31C00020, md5=9f8e7d6c5b4a)");
         vm.FlashVm.BundleResults.Add("PRIME_APP.DAT (16777216 B, md5=1a2b3c4d5e6f)");

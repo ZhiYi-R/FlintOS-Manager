@@ -71,8 +71,8 @@
         <Border Classes="Card">
           <StackPanel Spacing="14">
             <Grid ColumnDefinitions="120,*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="10">
-              <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="PRIME_OS.ROM" />
-              <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeLoaderPath}" ToolTip.Tip="{Binding PrimeLoaderPath}" Watermark="Bootloader (≤ 1 MiB)" MinWidth="0" />
+              <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="Bootloader" />
+              <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeLoaderPath}" ToolTip.Tip="{Binding PrimeLoaderPath}" Watermark="FlintOS-prime-revc-bootloader.rom (≤ 1 MiB)" MinWidth="0" />
               <Button Grid.Row="0" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimeLoaderCommand}" MinWidth="68" />
 
               <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="FLINTOS.ROM" />

@@ -64,11 +64,12 @@ public static class FormatHelpers
 
     public static string? TryFindDefaultFlintBuildFile(string fileName)
     {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string[] candidates =
         [
-            Path.Combine("/home/zhiyi-r/Workspace/OpenSource/ExistOS-For-HP39GII/build/hp39gii/Bootloader", fileName),
-            Path.Combine("/home/zhiyi-r/Workspace/OpenSource/ExistOS-For-HP39GII/build/hp39gii/System", fileName),
-            Path.Combine("/home/zhiyi-r/Workspace/OpenSource/ExistOS-For-HP39GII/build/Prime/RevC", fileName),
+            Path.Combine(home, "Workspace", "OpenSource", "ExistOS-For-HP39GII", "build", "hp39gii", "Bootloader", fileName),
+            Path.Combine(home, "Workspace", "OpenSource", "ExistOS-For-HP39GII", "build", "hp39gii", "System", fileName),
+            Path.Combine(home, "Workspace", "OpenSource", "ExistOS-For-HP39GII", "build", "Prime", "RevC", fileName),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ExistOS-For-HP39GII", "build", "hp39gii", "Bootloader", fileName)),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ExistOS-For-HP39GII", "build", "hp39gii", "System", fileName)),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ExistOS-For-HP39GII", "build", "Prime", "RevC", fileName)),

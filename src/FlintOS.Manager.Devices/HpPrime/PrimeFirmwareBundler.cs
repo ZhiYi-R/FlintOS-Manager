@@ -27,7 +27,7 @@ public sealed class PrimeFirmwareBundler
         if (string.IsNullOrWhiteSpace(stage2LoaderPath) || !File.Exists(stage2LoaderPath))
         {
             return new PrimeBundleResult(false, "", "", Array.Empty<string>(),
-                $"Bootloader PRIME_OS.ROM not found: {stage2LoaderPath}");
+                $"Bootloader image not found: {stage2LoaderPath}");
         }
         if (string.IsNullOrWhiteSpace(flintOsRomPath) || !File.Exists(flintOsRomPath))
         {

@@ -107,6 +107,7 @@ public sealed partial class LocalizationService : ObservableObject
 
     // Nav & Page Titles
     public string NavOverview => T("概览", "Overview");
+    public string NavRemoteCalc => T("远程计算", "Remote Calc");
     public string NavBackup => T("Flash 备份", "Flash Backup");
     public string NavFlash => T("固件烧录", "Firmware Flash");
     public string NavFiles => T("文件管理", "File Manager");
@@ -116,9 +117,18 @@ public sealed partial class LocalizationService : ObservableObject
     public string EnterMsc => T("进入 MSC", "Enter MSC");
     public string EnterBootloader => T("进入 BL", "Enter BL");
     public string Reboot => T("重启", "Reboot");
+    public string PowerOff => T("关机", "Power Off");
     public string Model => T("型号", "Model");
     public string Mode => T("连接模式", "Mode");
     public string PathLabel => T("传输路径", "Path");
+    public string LiveInfoTitle => T("FlintOS 运行信息", "FlintOS Runtime");
+    public string RefreshInfo => T("刷新信息", "Refresh Info");
+    public string FirmwareLabel => T("固件版本", "Firmware");
+    public string ClocksLabel => T("时钟", "Clocks");
+    public string BatteryLabel => T("电池", "Battery");
+    public string MemoryLabel => T("内存", "Memory");
+    public string StorageLabel => T("存储", "Storage");
+    public string UptimeLabel => T("运行时间", "Uptime");
     public string PartitionsTitle => T("NAND Flash 分区布局", "NAND Flash Partition Layout");
     public string ColPartition => T("分区", "Partition");
     public string ColBlocks => T("块范围", "Blocks");
@@ -158,6 +168,11 @@ public sealed partial class LocalizationService : ObservableObject
     public string RebootAfterFlash => T("烧录后重启", "Reboot after flash");
     public string ConfirmFlashPrompt => T("确认写入选中镜像？", "Write selected images to Flash?");
     public string PrimeG2Warning => T("HP Prime G2 (i.MX6ULL) 不兼容 G1 固件", "HP Prime G2 (i.MX6ULL) is incompatible with G1 firmware");
+    public string PrimeOtaTitle => T("HID OTA 刷写与 RAM 引导", "HID OTA & RAM Boot");
+    public string PrimeBootAfterOta => T("刷写校验后自动启动新系统", "Auto-boot after verified flash");
+    public string PrimeOtaFlash => T("HID OTA 刷写", "HID OTA Flash");
+    public string PrimeRamBoot => T("RAM 引导", "RAM Boot");
+    public string ConfirmPrimeOtaPrompt => T("确认通过 HID 将 FLINTOS.ROM 写入设备并校验？", "Flash and verify FLINTOS.ROM over HID?");
     public string StockDir => T("官方固件", "Stock Firmware");
     public string CustomPayload => T("自定义载荷", "Custom Payload");
     public string StageBundle => T("生成双启动包", "Build Bundle");
@@ -175,6 +190,18 @@ public sealed partial class LocalizationService : ObservableObject
     public string ConfirmPrimeFlashOsPrompt => T("确认将 FLINTOS.ROM 写入 NAND FAT16？", "Write FLINTOS.ROM to NAND FAT16?");
     public string ConfirmPrimeFormatFatPrompt => T("确认格式化 FAT16 分区？（清空现有文件）", "Format FAT16 volume? (Erases existing files)");
     public string ReadOnlyBadge => T("只读", "RO");
+
+    // Remote Calc
+    public string RemoteCalcHint => T("在连接的 FlintOS 设备前台同步执行表达式求值", "Evaluate expressions synchronously on the calculator screen");
+    public string RemoteCalcDisconnected => T("请连接运行 FlintOS HID (CAFE:4004 / CAFE:4007) 的设备", "Connect a device running FlintOS HID (CAFE:4004 / CAFE:4007)");
+    public string RemoteCalcExprPlaceholder => T("输入表达式，例如 expand((x+1)^3) 或 integrate(sin(x),x)", "Enter expression, e.g. expand((x+1)^3) or integrate(sin(x),x)");
+    public string RunCalc => T("执行计算", "Evaluate");
+    public string AbortCalc => T("中止", "Abort");
+    public string ApproxMode => T("近似值", "Approx");
+    public string AngleAuto => T("跟随设备", "Device");
+    public string AngleDeg => T("角度 (DEG)", "DEG");
+    public string AngleRad => T("弧度 (RAD)", "RAD");
+    public string CalcHistoryTitle => T("计算历史", "History");
 
     // Files
     public string SwitchToMsc => T("切换至 MSC", "Switch to MSC");

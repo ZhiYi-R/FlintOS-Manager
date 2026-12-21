@@ -62,6 +62,12 @@
                 Command="{Binding RebootCommand}"
                 Classes="OutlineAction Compact"
                 IsVisible="{Binding CanReboot}" />
+        <Button Content="{Binding L.PowerOff}"
+                Command="{Binding PowerOffCommand}"
+                Classes="OutlineAction Compact"
+                Foreground="{DynamicResource SemiColorDanger}"
+                IsEnabled="{Binding !IsBusy}"
+                IsVisible="{Binding CanPowerOff}" />
       </StackPanel>
     </Grid>
 
@@ -206,6 +212,42 @@
                 </StackPanel>
               </Grid>
             </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Live FHID Runtime Info Card -->
+        <Border Classes="Card" IsVisible="{Binding HasFlintInfo}">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Classes="SectionTitle" Text="{Binding L.LiveInfoTitle}" />
+                <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding InfoStageText}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Content="{Binding L.RefreshInfo}"
+                      Command="{Binding RefreshFlintInfoCommand}"
+                      IsEnabled="{Binding !IsLoadingInfo}"
+                      Classes="Ghost Compact"
+                      FontSize="12.5"
+                      Padding="8,4" />
+            </Grid>
+
+            <Grid ColumnDefinitions="76,*,76,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="16">
+              <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.FirmwareLabel}" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding InfoFirmwareText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.ClocksLabel}" />
+              <TextBlock Grid.Row="0" Grid.Column="3" Classes="Mono" Text="{Binding InfoClocksText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.BatteryLabel}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding InfoBatteryText}" FontSize="13" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.MemoryLabel}" />
+              <TextBlock Grid.Row="1" Grid.Column="3" Classes="Mono" Text="{Binding InfoMemoryText}" FontSize="13" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.StorageLabel}" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Classes="Mono" Text="{Binding InfoStorageText}" FontSize="13" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.UptimeLabel}" />
+              <TextBlock Grid.Row="2" Grid.Column="3" Classes="Mono" Text="{Binding InfoUsbUptimeText}" FontSize="13" />
+            </Grid>
           </StackPanel>
         </Border>
 

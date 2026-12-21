@@ -106,8 +106,55 @@
 
         <!-- HP Prime Rev.C Frames -->
         <StackPanel Spacing="14" IsVisible="{Binding IsPrimeSelected}">
+          <!-- HID OTA & RAM Boot Card -->
+          <Border Classes="Card" IsVisible="{Binding IsPrimeFhidDevice}">
+            <StackPanel Spacing="14">
+              <TextBlock Classes="SectionTitle" Text="{Binding L.PrimeOtaTitle}" />
+
+              <Grid ColumnDefinitions="116,*,Auto" ColumnSpacing="10">
+                <TextBlock Grid.Column="0" Classes="FieldLabel" Text="FLINTOS.ROM" />
+                <TextBox Grid.Column="1" Classes="Mono" Text="{Binding PrimeOtaRomPath}" ToolTip.Tip="{Binding PrimeOtaRomPath}" Watermark="FLINTOS.ROM" MinWidth="0" />
+                <Button Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimeOtaRomCommand}" MinWidth="68" />
+              </Grid>
+
+              <CheckBox Content="{Binding L.PrimeBootAfterOta}" IsChecked="{Binding PrimeBootAfterOta}" />
+
+              <Border Classes="BannerWarn" IsVisible="{Binding ConfirmPrimeOtaVisible}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Text="{Binding L.ConfirmPrimeOtaPrompt}" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmPrimeOtaCommand}" Classes="PrimaryAction" />
+                  <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelPrimeOtaConfirmationCommand}" Classes="Ghost" />
+                </Grid>
+              </Border>
+
+              <StackPanel Spacing="6" IsVisible="{Binding HasProgress}">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6" />
+                <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding ProgressDetail}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+                <Button Grid.Column="0" Content="{Binding L.FillLocalBuild}" Command="{Binding AutoFillPrimeBuildCommand}" Classes="Ghost Compact" Padding="0,5" />
+                <Button Grid.Column="2"
+                        Content="{Binding L.EnterBootloader}"
+                        Command="{Binding PrimeRebootBootloaderCommand}"
+                        IsEnabled="{Binding CanPrimeRebootBootloader}"
+                        Classes="OutlineAction Compact" />
+                <Button Grid.Column="3"
+                        Content="{Binding L.PrimeRamBoot}"
+                        Command="{Binding PrimeRamBootCommand}"
+                        IsEnabled="{Binding CanPrimeRamBoot}"
+                        Classes="OutlineAction Compact" />
+                <Button Grid.Column="4"
+                        Content="{Binding L.PrimeOtaFlash}"
+                        Command="{Binding RequestPrimeOtaConfirmationCommand}"
+                        IsEnabled="{Binding CanPrimeOta}"
+                        Classes="PrimaryAction" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
           <!-- Frame 1: Direct Flash & Boot -->
-          <Border Classes="Frame">
+          <Border Classes="Frame" IsVisible="{Binding !IsPrimeFhidDevice}">
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto" Margin="12,6,8,4">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+             x:Class="FlintOS.Manager.App.Views.RemoteCalcView"
+             x:DataType="vm:RemoteCalcViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Classes="PageTitle" Text="{Binding L.NavRemoteCalc}" />
+        <TextBlock Classes="Muted" FontSize="12.5" Text="{Binding L.RemoteCalcHint}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Content="{Binding L.Clear}"
+              Command="{Binding ClearHistoryCommand}"
+              IsEnabled="{Binding HasHistory}"
+              Classes="Ghost"
+              VerticalAlignment="Center" />
+    </Grid>
+
+    <!-- Disconnected state -->
+    <Border Grid.Row="1" Classes="Card" IsVisible="{Binding !HasRemoteCalcDevice}" Padding="32">
+      <TextBlock Text="{Binding L.RemoteCalcDisconnected}"
+                 FontSize="14"
+                 Foreground="{DynamicResource SemiColorText1}"
+                 HorizontalAlignment="Center" />
+    </Border>
+
+    <!-- Input Card -->
+    <Border Grid.Row="1" Classes="Card" IsVisible="{Binding HasRemoteCalcDevice}">
+      <StackPanel Spacing="12">
+        <TextBox Classes="Mono"
+                 Text="{Binding Expression}"
+                 Watermark="{Binding L.RemoteCalcExprPlaceholder}"
+                 MinWidth="0">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding EvaluateCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12">
+          <CheckBox Grid.Column="0"
+                    Content="{Binding L.ApproxMode}"
+                    IsChecked="{Binding Approximate}"
+                    VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1"
+                    ItemsSource="{Binding AngleModes}"
+                    SelectedIndex="{Binding AngleModeIndex}"
+                    MinWidth="128"
+                    VerticalAlignment="Center" />
+          <Button Grid.Column="3"
+                  Content="{Binding L.AbortCalc}"
+                  Command="{Binding AbortCommand}"
+                  IsVisible="{Binding IsEvaluating}"
+                  Classes="OutlineAction Compact"
+                  Foreground="{DynamicResource SemiColorDanger}"
+                  VerticalAlignment="Center" />
+          <Button Grid.Column="4"
+                  Content="{Binding L.RunCalc}"
+                  Command="{Binding EvaluateCommand}"
+                  IsEnabled="{Binding CanEvaluate}"
+                  Classes="PrimaryAction"
+                  MinWidth="96"
+                  VerticalAlignment="Center" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- History Card -->
+    <Border Grid.Row="2" Classes="Card" Padding="0" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,*">
+        <Border Grid.Row="0"
+                Padding="20,14,20,10"
+                BorderBrush="{DynamicResource SemiColorBorder}"
+                BorderThickness="0,0,0,1">
+          <TextBlock Classes="SectionTitle" Text="{Binding L.CalcHistoryTitle}" />
+        </Border>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding History}" Margin="20,10,20,16">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RemoteCalcHistoryItem">
+                <Border BorderBrush="{DynamicResource SemiColorBorder}"
+                        BorderThickness="0,0,0,1"
+                        Padding="0,10">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <SelectableTextBlock Grid.Column="0"
+                                           Classes="Mono"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource SemiColorText2}"
+                                           Text="{Binding Expression}"
+                                           TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1"
+                                 Classes="Mono Muted"
+                                 FontSize="11.5"
+                                 Text="{Binding Timestamp}" />
+                    </Grid>
+                    <SelectableTextBlock Classes="Mono"
+                                         FontSize="15"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource SemiColorText0}"
+                                         Text="{Binding Output}"
+                                         TextWrapping="Wrap" />
+                    <SelectableTextBlock Classes="Mono Muted"
+                                         FontSize="12.5"
+                                         Text="{Binding Alternate}"
+                                         IsVisible="{Binding HasAlternate}"
+                                         TextWrapping="Wrap" />
+                    <TextBlock Classes="Mono Muted"
+                               FontSize="11.5"
+                               Text="{Binding MetaText}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

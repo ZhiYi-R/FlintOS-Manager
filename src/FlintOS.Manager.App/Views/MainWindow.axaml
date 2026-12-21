@@ -15,6 +15,9 @@
     <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
       <views:OverviewView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:RemoteCalcViewModel}">
+      <views:RemoteCalcView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:FlashBackupViewModel}">
       <views:FlashBackupView />
     </DataTemplate>

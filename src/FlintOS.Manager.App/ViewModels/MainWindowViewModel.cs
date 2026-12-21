@@ -20,6 +20,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public LocalizationService L { get; }
     public OverviewViewModel OverviewVm { get; }
+    public RemoteCalcViewModel RemoteCalcVm { get; }
     public FlashBackupViewModel BackupVm { get; }
     public FirmwareFlashViewModel FlashVm { get; }
     public FileManagerViewModel FilesVm { get; }
@@ -80,6 +81,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IOperationLogService log,
         LocalizationService loc,
         OverviewViewModel overviewVm,
+        RemoteCalcViewModel remoteCalcVm,
         FlashBackupViewModel backupVm,
         FirmwareFlashViewModel flashVm,
         FileManagerViewModel filesVm,
@@ -93,6 +95,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _themeService = themeService ?? new ThemeService(_settingsService);
         L = loc;
         OverviewVm = overviewVm;
+        RemoteCalcVm = remoteCalcVm;
         BackupVm = backupVm;
         FlashVm = flashVm;
         FilesVm = filesVm;
@@ -156,6 +159,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         OverviewVm.RunOperation = RunTrackedOperationAsync;
         OverviewVm.RefreshRequested = () => RefreshDevicesAsync();
+        RemoteCalcVm.RunOperation = RunTrackedOperationAsync;
         BackupVm.RunOperation = RunTrackedOperationAsync;
         FlashVm.RunOperation = RunTrackedOperationAsync;
         FlashVm.RefreshRequested = () => RefreshDevicesAsync();
@@ -177,6 +181,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             new NavItem("backup", L.NavBackup, UiIcons.Backup, "device"),
             new NavItem("flash", L.NavFlash, UiIcons.Flash, "device"),
             new NavItem("files", L.NavFiles, UiIcons.Files, "tools"),
+            new NavItem("calc", L.NavRemoteCalc, UiIcons.Calc, "tools"),
             new NavItem("diagnostics", L.NavDiagnostics, UiIcons.Diagnostics, "tools"),
         };
 
@@ -202,6 +207,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         CurrentPage = value?.Key switch
         {
+            "calc" => RemoteCalcVm,
             "backup" => BackupVm,
             "flash" => FlashVm,
             "files" => FilesVm,
@@ -231,6 +237,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     partial void OnIsBusyChanged(bool value)
     {
         OverviewVm.IsBusy = value;
+        RemoteCalcVm.IsBusy = value;
         BackupVm.IsBusy = value;
         FlashVm.IsBusy = value;
         DiagnosticsVm.IsBusy = value;
@@ -241,6 +248,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         NotifyDeviceTones();
         OverviewVm.SetDevice(value);
+        RemoteCalcVm.SetDevice(value);
         BackupVm.SetDevice(value);
         FlashVm.SetDevice(value);
         FilesVm.SetDevice(value);
@@ -327,6 +335,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         NotifyDeviceTones();
         UpdateIdleStatus();
         OverviewVm.RefreshLocalizedText();
+        RemoteCalcVm.RefreshLocalizedText();
         BackupVm.RefreshLocalizedText();
         FlashVm.RefreshLocalizedText();
         FilesVm.RefreshLocalizedText();

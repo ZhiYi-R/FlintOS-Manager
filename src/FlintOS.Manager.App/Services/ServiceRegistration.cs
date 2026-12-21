@@ -29,6 +29,7 @@ public static class ServiceRegistration
         services.AddSingleton<LocalizationService>();
 
         services.AddSingleton<OverviewViewModel>();
+        services.AddSingleton<RemoteCalcViewModel>();
         services.AddSingleton<FlashBackupViewModel>();
         services.AddSingleton<FirmwareFlashViewModel>();
         services.AddSingleton<FileManagerViewModel>();

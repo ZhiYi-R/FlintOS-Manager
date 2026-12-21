@@ -13,6 +13,7 @@ public static class UiIcons
     public const string Chip = "M7,5 A2,2 0 0 1 9,3 H15 A2,2 0 0 1 17,5 V7 H19 A2,2 0 0 1 21,9 V15 A2,2 0 0 1 19,17 H17 V19 A2,2 0 0 1 15,21 H9 A2,2 0 0 1 7,19 V17 H5 A2,2 0 0 1 3,15 V9 A2,2 0 0 1 5,7 H7 Z M9,9 V15 H15 V9 Z";
     public const string Calculator = "M6,2 H18 A2,2 0 0 1 20,4 V20 A2,2 0 0 1 18,22 H6 A2,2 0 0 1 4,20 V4 A2,2 0 0 1 6,2 Z M7,5 V10 H17 V5 Z M7,13 H10 V15 H7 Z M11.5,13 H14.5 V15 H11.5 Z M16,13 H17 V15 H16 Z M7,17 H10 V19 H7 Z M11.5,17 H14.5 V19 H11.5 Z M16,17 H17 V19 H16 Z";
     public const string Overview = "M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z";
+    public const string Calc = "M5,2 H19 A2,2 0 0 1 21,4 V20 A2,2 0 0 1 19,22 H5 A2,2 0 0 1 3,20 V4 A2,2 0 0 1 5,2 Z M6,5 V9 H18 V5 Z M6.5,12 H9.5 V14.5 H6.5 Z M10.5,12 H13.5 V14.5 H10.5 Z M14.5,12 H17.5 V14.5 H14.5 Z M6.5,16 H9.5 V18.5 H6.5 Z M10.5,16 H13.5 V18.5 H10.5 Z M14.5,16 H17.5 V18.5 H14.5 Z";
     public const string Backup = "M5,3 H17 L21,7 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z M7,5 V9 H15 V5 Z M7,13 V19 H17 V13 Z";
     public const string Flash = "M13,2 L4,14 H11 L10,22 L20,10 H13 Z";
     public const string Files = "M3,6 A2,2 0 0 1 5,4 H9.5 L11.5,6 H19 A2,2 0 0 1 21,8 V18 A2,2 0 0 1 19,20 H5 A2,2 0 0 1 3,18 Z";
@@ -56,6 +57,8 @@ public static class FormatHelpers
         DeviceConnectionMode.PrimeRecoveryMsc => "Recovery MSC",
         DeviceConnectionMode.PrimeStage2Loader => "Bootloader",
         DeviceConnectionMode.PrimeStage3Os => "FlintOS",
+        DeviceConnectionMode.FlintHidOs => "FlintOS HID",
+        DeviceConnectionMode.FlintHidBootloader => "Bootloader HID",
         _ => "Unknown",
     };
 
@@ -71,6 +74,12 @@ public static class FormatHelpers
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string[] candidates =
         [
+            Path.Combine(home, "Workspace", "OpenSource", "FlintOS", "build", "Prime", "RevC", fileName),
+            Path.Combine(home, "Workspace", "OpenSource", "FlintOS", "build", "hp39gii", "Bootloader", fileName),
+            Path.Combine(home, "Workspace", "OpenSource", "FlintOS", "build", "hp39gii", "System", fileName),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "FlintOS", "build", "Prime", "RevC", fileName)),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "FlintOS", "build", "hp39gii", "Bootloader", fileName)),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "FlintOS", "build", "hp39gii", "System", fileName)),
             Path.Combine(home, "Workspace", "OpenSource", "ExistOS-For-HP39GII", "build", "hp39gii", "Bootloader", fileName),
             Path.Combine(home, "Workspace", "OpenSource", "ExistOS-For-HP39GII", "build", "hp39gii", "System", fileName),
             Path.Combine(home, "Workspace", "OpenSource", "ExistOS-For-HP39GII", "build", "Prime", "RevC", fileName),

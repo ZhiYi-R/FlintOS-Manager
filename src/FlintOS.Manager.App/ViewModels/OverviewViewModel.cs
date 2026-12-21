@@ -28,6 +28,7 @@ public sealed partial class OverviewViewModel : PageViewModelBase
 {
     private readonly IDeviceManagerService _deviceManager;
     private readonly IOperationLogService _log;
+    private CancellationTokenSource? _infoCts;
 
     public override string PageKey => "overview";
     public LocalizationService L { get; }
@@ -50,12 +51,22 @@ public sealed partial class OverviewViewModel : PageViewModelBase
     [ObservableProperty] private bool _canSwitchMsc;
     [ObservableProperty] private bool _canReboot;
     [ObservableProperty] private bool _canRebootBootloader;
+    [ObservableProperty] private bool _canPowerOff;
+    [ObservableProperty] private bool _hasFlintInfo;
+    [ObservableProperty] private bool _isLoadingInfo;
+    [ObservableProperty] private string _infoFirmwareText = "-";
+    [ObservableProperty] private string _infoStageText = "-";
+    [ObservableProperty] private string _infoClocksText = "-";
+    [ObservableProperty] private string _infoBatteryText = "-";
+    [ObservableProperty] private string _infoMemoryText = "-";
+    [ObservableProperty] private string _infoStorageText = "-";
+    [ObservableProperty] private string _infoUsbUptimeText = "-";
 
     public bool IsModeDanger => Device?.Model == CalculatorModel.HpPrimeG2;
     public bool IsModeWarning => !IsModeDanger && Device?.Mode is
         DeviceConnectionMode.BootRomHid or DeviceConnectionMode.PrimeRecoveryMsc or DeviceConnectionMode.PrimeRecoveryHid;
     public bool IsModeInfo => !IsModeDanger && !IsModeWarning && Device?.Mode is
-        DeviceConnectionMode.EdbLoader or DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeNormalHid;
+        DeviceConnectionMode.EdbLoader or DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.FlintHidBootloader or DeviceConnectionMode.PrimeNormalHid;
     public bool IsModeSuccess => !IsModeDanger && !IsModeWarning && !IsModeInfo && Device is not null;
 
     partial void OnIsBusyChanged(bool value)
@@ -63,6 +74,7 @@ public sealed partial class OverviewViewModel : PageViewModelBase
         CanSwitchMsc = Device?.HasCapability(DeviceCapabilities.SwitchToMsc) == true && !value;
         CanReboot = Device?.HasCapability(DeviceCapabilities.Reboot) == true && !value;
         CanRebootBootloader = Device?.HasCapability(DeviceCapabilities.RebootBootloader) == true && !value;
+        CanPowerOff = Device?.HasCapability(DeviceCapabilities.PowerOff) == true && !value;
     }
 
     public OverviewViewModel(IDeviceManagerService deviceManager, IOperationLogService log, LocalizationService loc)
@@ -75,10 +87,15 @@ public sealed partial class OverviewViewModel : PageViewModelBase
 
     public void SetDevice(DeviceDescriptor? device)
     {
+        _infoCts?.Cancel();
+        _infoCts?.Dispose();
+        _infoCts = null;
+
         Device = device;
         HasDevice = device is not null;
         IsUnsupportedPrimeG2 = device?.Model == CalculatorModel.HpPrimeG2;
         CapabilityTags.Clear();
+        ResetFlintInfo();
 
         if (device is null)
         {
@@ -89,6 +106,8 @@ public sealed partial class OverviewViewModel : PageViewModelBase
             CanSwitchMsc = false;
             CanReboot = false;
             CanRebootBootloader = false;
+            CanPowerOff = false;
+            HasFlintInfo = false;
             LoadDefaultPartitions(CalculatorModel.Hp39gii);
             NotifyModeTones();
             return;
@@ -101,10 +120,17 @@ public sealed partial class OverviewViewModel : PageViewModelBase
         CanSwitchMsc = device.HasCapability(DeviceCapabilities.SwitchToMsc) && !IsBusy;
         CanReboot = device.HasCapability(DeviceCapabilities.Reboot) && !IsBusy;
         CanRebootBootloader = device.HasCapability(DeviceCapabilities.RebootBootloader) && !IsBusy;
+        CanPowerOff = device.HasCapability(DeviceCapabilities.PowerOff) && !IsBusy;
+        HasFlintInfo = device.HasCapability(DeviceCapabilities.FlintInfo);
 
         PopulateCapabilityTags(device);
         LoadDefaultPartitions(device.Model);
         NotifyModeTones();
+
+        if (HasFlintInfo)
+        {
+            _ = RefreshFlintInfoAsync();
+        }
     }
 
     private void NotifyModeTones()
@@ -135,6 +161,70 @@ public sealed partial class OverviewViewModel : PageViewModelBase
             CapabilityTags.Add(device.Mode == DeviceConnectionMode.PrimeStage2Loader ? "FAT16 RO" : "FILES RW");
         }
         if (device.HasCapability(DeviceCapabilities.SwitchToMsc)) CapabilityTags.Add("MSC");
+    }
+
+    private void ResetFlintInfo()
+    {
+        InfoFirmwareText = "-";
+        InfoStageText = "-";
+        InfoClocksText = "-";
+        InfoBatteryText = "-";
+        InfoMemoryText = "-";
+        InfoStorageText = "-";
+        InfoUsbUptimeText = "-";
+    }
+
+    [RelayCommand]
+    private async Task RefreshFlintInfoAsync()
+    {
+        var dev = Device;
+        if (dev is null || !HasFlintInfo) return;
+        var backend = _deviceManager.GetBackend(dev);
+        if (backend is null) return;
+
+        _infoCts?.Cancel();
+        _infoCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _infoCts = cts;
+        string devId = dev.Id;
+
+        IsLoadingInfo = true;
+        try
+        {
+            var info = await backend.QueryFlintInfoAsync(dev, cts.Token).ConfigureAwait(true);
+            if (cts.IsCancellationRequested || Device?.Id != devId || info is null)
+            {
+                return;
+            }
+            InfoFirmwareText = string.IsNullOrWhiteSpace(info.FirmwareVersion) ? "-" : info.FirmwareVersion;
+            InfoStageText = $"{info.Stage} · FHID v{info.ProtocolVersion >> 8}.{info.ProtocolVersion & 0xFF}";
+            InfoClocksText = $"{info.CpuHz / 1_000_000} / {info.HclkHz / 1_000_000} / {info.PclkHz / 1_000_000} MHz";
+            InfoBatteryText = info.BatteryMv > 0 ? $"{info.BatteryMv} mV" : "-";
+            InfoMemoryText = info.HeapTotalBytes > 0
+                ? $"{info.HeapFreeBytes / 1024} / {info.HeapTotalBytes / 1024} KiB"
+                : "-";
+            InfoStorageText = info.StorageTotalKb > 0
+                ? $"{info.StorageFreeKb} / {info.StorageTotalKb} KiB"
+                : "-";
+            string speed = info.IsUsbHighSpeed ? "HS" : "FS";
+            InfoUsbUptimeText = info.UptimeMs > 0
+                ? $"{TimeSpan.FromMilliseconds(info.UptimeMs):hh\\:mm\\:ss} · USB {speed}"
+                : $"USB {speed}";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Overview", $"Failed to query FlintOS runtime info: {ex.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(_infoCts, cts))
+            {
+                IsLoadingInfo = false;
+            }
+        }
     }
 
     public void RefreshLocalizedText() => SetDevice(Device);
@@ -248,7 +338,22 @@ public sealed partial class OverviewViewModel : PageViewModelBase
             var res = await backend.RebootToBootloaderAsync(Device, ct).ConfigureAwait(true);
             if (!res.Success) _log.Error("Overview", res.Message);
             else _log.Info("Overview", res.Message);
+            if (res.Success && Device?.Mode == DeviceConnectionMode.FlintHidOs) await Task.Delay(1200, ct).ConfigureAwait(true);
             if (RefreshRequested is not null) await RefreshRequested().ConfigureAwait(true);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task PowerOffAsync()
+    {
+        if (Device is null || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        await RunOperation(L.PowerOff, async (_, ct) =>
+        {
+            var res = await backend.PowerOffAsync(Device, ct).ConfigureAwait(true);
+            if (!res.Success) _log.Error("Overview", res.Message);
         }).ConfigureAwait(true);
     }
 }

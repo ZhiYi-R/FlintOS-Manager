@@ -32,6 +32,11 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     public bool CanFlashPrimeRecovery => IsPrimeRecoveryDevice && Device?.HasCapability(DeviceCapabilities.FlashFlintOs) == true && !IsBusy;
     public bool IsPrimeRecoveryDevice => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc };
     public bool IsPrimeFls2Device => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os };
+    public bool IsPrimeFhidDevice => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader };
+    public bool CanPrimeOta => IsPrimeFhidDevice && Device?.HasCapability(DeviceCapabilities.OtaFlash) == true &&
+                               !IsBusy && !string.IsNullOrWhiteSpace(PrimeOtaRomPath);
+    public bool CanPrimeRamBoot => IsPrimeFhidDevice && !IsBusy && !string.IsNullOrWhiteSpace(PrimeOtaRomPath);
+    public bool CanPrimeRebootBootloader => IsPrimeFhidDevice && Device?.HasCapability(DeviceCapabilities.RebootBootloader) == true && !IsBusy;
     public bool CanBootPrimeRam => IsPrimeFls2Device && !IsBusy;
     public bool CanFlashPrimeOs => Device?.HasCapability(DeviceCapabilities.FlashPrimeOs) == true && !IsBusy;
     public bool CanFormatPrimeFat => Device?.HasCapability(DeviceCapabilities.FormatFat) == true && !IsBusy;
@@ -56,12 +61,21 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         {
             ConfirmFlashVisible = false;
             ConfirmPrimeActionVisible = false;
+            ConfirmPrimeOtaVisible = false;
         }
+        NotifyActionStates();
+    }
+
+    private void NotifyActionStates()
+    {
         OnPropertyChanged(nameof(CanFlash39gii));
         OnPropertyChanged(nameof(CanFlashPrimeRecovery));
         OnPropertyChanged(nameof(CanBootPrimeRam));
         OnPropertyChanged(nameof(CanFlashPrimeOs));
         OnPropertyChanged(nameof(CanFormatPrimeFat));
+        OnPropertyChanged(nameof(CanPrimeOta));
+        OnPropertyChanged(nameof(CanPrimeRamBoot));
+        OnPropertyChanged(nameof(CanPrimeRebootBootloader));
     }
 
     // HP 39GII fields
@@ -73,6 +87,11 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [ObservableProperty] private bool _rebootAfterFlash = true;
     [ObservableProperty] private bool _confirmFlashVisible;
 
+    // HP Prime Rev.C HID OTA fields
+    [ObservableProperty] private string _primeOtaRomPath = string.Empty;
+    [ObservableProperty] private bool _primeBootAfterOta = true;
+    [ObservableProperty] private bool _confirmPrimeOtaVisible;
+
     // HP Prime Rev.C fields
     [ObservableProperty] private string _primeLoaderPath = string.Empty;
     [ObservableProperty] private string _primeCustomPayloadPath = string.Empty;
@@ -82,6 +101,8 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [ObservableProperty] private string _primeStockDir = string.Empty;
     [ObservableProperty] private string _primeOutputDir;
     [ObservableProperty] private bool _primeCreateZip = true;
+
+    partial void OnPrimeOtaRomPathChanged(string value) => NotifyActionStates();
 
     [ObservableProperty] private bool _hasProgress;
     [ObservableProperty] private double _progressPercent;
@@ -102,6 +123,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         _systemPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii.sys") ?? string.Empty;
         _primeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-prime-revc-bootloader.rom") ?? string.Empty;
         _primeCustomPayloadPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? string.Empty;
+        _primeOtaRomPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? string.Empty;
         _primeOutputDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "FlintOS-PrimeBundle");
@@ -124,15 +146,13 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         }
         ConfirmFlashVisible = false;
         ConfirmPrimeActionVisible = false;
-        OnPropertyChanged(nameof(CanFlash39gii));
-        OnPropertyChanged(nameof(CanFlashPrimeRecovery));
+        ConfirmPrimeOtaVisible = false;
         OnPropertyChanged(nameof(IsPrimeRecoveryDevice));
         OnPropertyChanged(nameof(IsPrimeFls2Device));
-        OnPropertyChanged(nameof(CanBootPrimeRam));
-        OnPropertyChanged(nameof(CanFlashPrimeOs));
-        OnPropertyChanged(nameof(CanFormatPrimeFat));
         OnPropertyChanged(nameof(IsFlashOsPrimary));
         OnPropertyChanged(nameof(IsFlashLoaderPrimary));
+        OnPropertyChanged(nameof(IsPrimeFhidDevice));
+        NotifyActionStates();
     }
 
     public void UpdateProgress(FlashOperationProgress p)
@@ -237,6 +257,77 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     }
 
     [RelayCommand]
+    private async Task BrowsePrimeOtaRomAsync()
+    {
+        string? file = await _picker.PickOpenFileAsync("FLINTOS.ROM", ["rom", "bin"]).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(file)) PrimeOtaRomPath = file;
+    }
+
+    [RelayCommand]
+    private void RequestPrimeOtaConfirmation()
+    {
+        if (CanPrimeOta) ConfirmPrimeOtaVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelPrimeOtaConfirmation() => ConfirmPrimeOtaVisible = false;
+
+    [RelayCommand]
+    private async Task ConfirmPrimeOtaAsync()
+    {
+        ConfirmPrimeOtaVisible = false;
+        if (Device is null || RunOperation is null || !CanPrimeOta) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        HasProgress = true;
+        ProgressPercent = 0;
+        var targetDevice = Device;
+        string romPath = PrimeOtaRomPath;
+        bool bootAfter = PrimeBootAfterOta;
+
+        await RunOperation(L.PrimeOtaFlash, async (progress, ct) =>
+        {
+            var res = await backend.OtaFlashAsync(targetDevice, romPath, bootAfter, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task PrimeRamBootAsync()
+    {
+        if (Device is null || RunOperation is null || !CanPrimeRamBoot) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        HasProgress = true;
+        ProgressPercent = 0;
+        var targetDevice = Device;
+        string romPath = PrimeOtaRomPath;
+
+        await RunOperation(L.PrimeRamBoot, async (progress, ct) =>
+        {
+            var res = await backend.BootRamLoaderAsync(targetDevice, romPath, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task PrimeRebootBootloaderAsync()
+    {
+        if (Device is null || RunOperation is null || !CanPrimeRebootBootloader) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        var targetDevice = Device;
+        await RunOperation(L.EnterBootloader, async (_, ct) =>
+        {
+            var res = await backend.RebootToBootloaderAsync(targetDevice, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private async Task BrowsePrimeStockDirAsync()
     {
         string? folder = await _picker.PickFolderAsync(L.StockDir).ConfigureAwait(true);
@@ -254,6 +345,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     private void AutoFillPrimeBuild()
     {
         PrimeLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-prime-revc-bootloader.rom") ?? PrimeLoaderPath;
+        PrimeOtaRomPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? PrimeOtaRomPath;
         PrimeCustomPayloadPath = FormatHelpers.TryFindDefaultFlintBuildFile("FLINTOS.ROM") ?? PrimeCustomPayloadPath;
         _log.Info("Flash", "Loaded local HP Prime Rev.C build paths.");
     }

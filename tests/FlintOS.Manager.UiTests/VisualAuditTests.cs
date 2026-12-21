@@ -113,6 +113,19 @@ public sealed class VisualAuditTests
         null,
         DeviceCapabilities.FlashFlintOs | DeviceCapabilities.BundleFirmware | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
         "Recovery mode");
+    private static readonly DeviceDescriptor DevPrimeFhid = new(
+        "hpprime-fhid-os:/dev/hidraw2",
+        CalculatorModel.HpPrimeRevC,
+        DeviceConnectionMode.FlintHidOs,
+        "HP Prime Rev.C (FlintOS HID)",
+        0xCAFE,
+        0x4004,
+        "/dev/hidraw2",
+        null,
+        "FLINT-PRIME-OS",
+        DeviceCapabilities.FlintInfo | DeviceCapabilities.RemoteCalc | DeviceCapabilities.OtaFlash |
+        DeviceCapabilities.Reboot | DeviceCapabilities.RebootBootloader | DeviceCapabilities.PowerOff | DeviceCapabilities.DiagnosticProbe,
+        "Prime pure FHID v1");
 
     [AvaloniaFact]
     public void CaptureAndVerifyAllPages()
@@ -140,13 +153,29 @@ public sealed class VisualAuditTests
         vm.Devices.Add(DevPrimeStage2);
         vm.Devices.Add(DevPrimeStage3);
         vm.Devices.Add(DevPrimeRecovery);
+        vm.Devices.Add(DevPrimeFhid);
 
         // 02: Overview connected 39GII EDB
         vm.SelectedDevice = Dev39Edb;
         SelectNav(vm, "overview");
         CaptureAndAssertNoClipping(window, "02_overview_39gii_light_1120.png");
 
+        // 02b: Overview connected Prime Rev.C FHID (with runtime info card)
+        vm.SelectedDevice = DevPrimeFhid;
+        SelectNav(vm, "overview");
+        Pump();
+        CaptureAndAssertNoClipping(window, "02b_overview_prime_fhid_light_1120.png");
+
+        // 02c: Remote Calc page with history items
+        SelectNav(vm, "calc");
+        vm.RemoteCalcVm.Expression = "expand((x+1)^3)";
+        vm.RemoteCalcVm.History.Clear();
+        vm.RemoteCalcVm.History.Add(new RemoteCalcHistoryItem("13:45:01", "expand((x+1)^3)", "x^3+3*x^2+3*x+1", "", false, "18 ms · 精确 · status 0", false));
+        vm.RemoteCalcVm.History.Add(new RemoteCalcHistoryItem("13:44:50", "pi", "3.14159265", "pi", true, "4 ms · 近似值 · status 0", false));
+        CaptureAndAssertNoClipping(window, "02c_remote_calc_light_1120.png");
+
         // 03: Backup 39GII EDB with archives & restore confirmation (idle)
+        vm.SelectedDevice = Dev39Edb;
         SelectNav(vm, "backup");
         PopulateArchives(vm.BackupVm, vm.L.IsChinese);
         vm.IsBusy = false;
@@ -239,7 +268,26 @@ public sealed class VisualAuditTests
         SelectNav(vm, "overview");
         CaptureAndAssertNoClipping(window, "10_overview_dark_960.png");
 
+        // 10b: Overview Prime FHID Dark 960x600 (ScrollViewer bounds check)
+        vm.SelectedDevice = DevPrimeFhid;
+        SelectNav(vm, "overview");
+        Pump();
+        CaptureAndAssertNoClipping(window, "10b_overview_prime_fhid_dark_960.png");
+
+        // 10c: Remote Calc Dark 960x600
+        SelectNav(vm, "calc");
+        CaptureAndAssertNoClipping(window, "10c_remote_calc_dark_960.png");
+
+        SelectNav(vm, "flash");
+        vm.FlashVm.PrimeOtaRomPath = "/path/to/FlintOS/build/Prime/RevC/FLINTOS.ROM";
+        Assert.True(vm.FlashVm.CanPrimeOta);
+        Assert.False(vm.FlashVm.CanFlashPrimeRecovery);
+        vm.FlashVm.ConfirmPrimeOtaVisible = true;
+        CaptureAndAssertNoClipping(window, "10d_flash_prime_fhid_dark_960.png");
+        vm.FlashVm.ConfirmPrimeOtaVisible = false;
+
         // 11: Backup Dark 960x600
+        vm.SelectedDevice = Dev39Edb;
         SelectNav(vm, "backup");
         PopulateArchives(vm.BackupVm, vm.L.IsChinese);
         vm.BackupVm.HasProgress = false;
@@ -412,11 +460,12 @@ public sealed class VisualAuditTests
         var manager = new DeviceManagerService([backend39, backendPrime], log);
 
         var overviewVm = new OverviewViewModel(manager, log, loc);
+        var remoteCalcVm = new RemoteCalcViewModel(manager, log, loc);
         var backupVm = new FlashBackupViewModel(manager, archives, picker, log, loc);
         var flashVm = new FirmwareFlashViewModel(manager, picker, log, loc);
         var filesVm = new FileManagerViewModel(manager, picker, log, loc);
         var diagVm = new DiagnosticsViewModel(scanner, manager, picker, log, loc);
-        var mainVm = new MainWindowViewModel(manager, log, loc, overviewVm, backupVm, flashVm, filesVm, diagVm);
+        var mainVm = new MainWindowViewModel(manager, log, loc, overviewVm, remoteCalcVm, backupVm, flashVm, filesVm, diagVm);
         var window = new MainWindow { DataContext = mainVm };
         return (window, mainVm);
     }
@@ -463,6 +512,14 @@ public sealed class VisualAuditTests
         public Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<OperationResult> FormatFatAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<OperationResult> RunNandSelfTestAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<FlintDeviceInfo?> QueryFlintInfoAsync(DeviceDescriptor device, CancellationToken ct = default) =>
+            Task.FromResult<FlintDeviceInfo?>(device.Mode == DeviceConnectionMode.FlintHidOs
+                ? new FlintDeviceInfo(0x0100, FlintModelId.HpPrimeRevC, FlintStage.Os, 1u << 14,
+                    400_000_000, 133_000_000, 66_000_000, 4050,
+                    24 * 1024 * 1024, 32 * 1024 * 1024, 12000, 16384,
+                    256 * 1024 * 1024, 3_267_868, 4_000_000, 95_000,
+                    0x30000000, 0x31C00000, 0x31C00000, "2026.12.21-fhid", "HP Prime Rev.C")
+                : null);
         public Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
     }
 

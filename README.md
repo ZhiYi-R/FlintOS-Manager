@@ -14,7 +14,7 @@
 | **HP Prime G1 Rev.C** (`S3C2416`) | 完整支持 | BXCBOOT0 恢复模式（`03f0:0441` MSC BOT）探测、安全 1 MiB `FlintOS-prime-revc-bootloader.rom` 引导槽位烧录、官方 OS 校验恢复与重启；FlintOS 系统模式（`cafe:4003` `FF/F1/02`）识别、状态探测与远程重启进入 Bootloader；FlintOS Bootloader（`cafe:4003` `FF/F1/01`）`FLINTOS.ROM` DDR RAM 启动、NAND FAT16 持久化烧录（物理回读 CRC-32 校验）、FAT16 格式化、NAND 4-bit ECC 尾块自检、虚拟 NAND 导出（每 128 KiB CRC-32 校验）与只读 FAT16 文件浏览/下载；纯 C# 双启动包构建；官方 HID（`03f0:1541`/`0441`）诊断与 `0xF9` 逻辑备份 |
 | **HP Prime G2** (`i.MX6ULL`) | 仅识别 | 识别（`03f0:2441`）并提示，防止误刷 G1 固件镜像 |
 
-> 注：HP Prime Rev.C 的原生 USB Bulk 传输当前基于 Linux `usbdevfs` 实现；BXCBOOT0 写操作仅允许 `0x00000000..0x000FFFFF`（1 MiB 引导槽位）并无条件屏蔽 Bootloader 更新操作码 `0x0000BEC6` / `0x0000BEC7`。
+> 跨平台传输层：Linux 使用 `usbdevfs` / `O_DIRECT` / `udisksctl`；Windows 使用 MS OS 1.0 (WCID) 自动绑定 `WinUSB`（`cafe:4003` 免装驱动）+ `IOCTL_SCSI_PASS_THROUGH_DIRECT`（`03f0:0441` Recovery，需管理员权限或通过 Zadig 切换 WinUSB）+ `FILE_FLAG_NO_BUFFERING` + 可移动卷发现/安全弹出；macOS 使用内置于 `.app` 的 `libusb-1.0.dylib`（Recovery 需卸载卷或提权）+ `F_NOCACHE`（`__fcntl` 非变参调用）+ `diskutil`。BXCBOOT0 写操作仅允许 `0x00000000..0x000FFFFF`（1 MiB 引导槽位）并无条件屏蔽 Bootloader 更新操作码 `0x0000BEC6` / `0x0000BEC7`。
 
 ## 工程结构
 

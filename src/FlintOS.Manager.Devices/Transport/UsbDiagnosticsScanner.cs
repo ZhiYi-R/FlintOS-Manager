@@ -5,10 +5,12 @@ namespace FlintOS.Manager.Devices.Transport;
 public sealed class UsbDiagnosticsScanner
 {
     private readonly IHidTransport _hid;
+    private readonly IUsbBulkTransport? _usbBulk;
 
-    public UsbDiagnosticsScanner(IHidTransport hid)
+    public UsbDiagnosticsScanner(IHidTransport hid, IUsbBulkTransport? usbBulk = null)
     {
         _hid = hid;
+        _usbBulk = usbBulk;
     }
 
     public async Task<IReadOnlyList<UsbDiagnosticEntry>> ScanAllAsync(CancellationToken ct = default)
@@ -36,25 +38,31 @@ public sealed class UsbDiagnosticsScanner
         {
             ScanLinuxSysfsUsb(entries, ct);
             var blocks = await BlockDeviceHelper.EnumerateLinuxAsync(ct).ConfigureAwait(false);
-            foreach (var b in blocks.Where(x => x.IsHotplug))
+            AddBlockEntries(entries, blocks);
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            ScanBulkTransport(entries, ct);
+            foreach (var (diskPath, instanceId) in WindowsScsiPassThroughTransport.EnumeratePrimeRecoveryDisks())
             {
-                string match = BlockDeviceHelper.IsEdbVirtualDisk(b)
-                    ? "HP 39GII EDB Virtual Disk"
-                    : BlockDeviceHelper.IsUserDataMscDisk(b)
-                        ? "FlintOS/ExistOS User Data MSC"
-                        : "Hotplug Block Device";
-
                 entries.Add(new UsbDiagnosticEntry(
-                    Transport: "Block",
-                    VendorId: 0,
-                    ProductId: 0,
-                    Manufacturer: b.Vendor,
-                    Product: string.IsNullOrEmpty(b.Label) ? b.Model : $"{b.Model} [{b.Label}]",
+                    Transport: "USBSTOR",
+                    VendorId: 0x03F0,
+                    ProductId: 0x0441,
+                    Manufacturer: "HP",
+                    Product: "HP Prime Recovery (SCSI Pass-Through)",
                     SerialNumber: string.Empty,
-                    MatchDescription: match,
-                    Path: string.IsNullOrEmpty(b.MountPoint) ? b.KernelName : $"{b.KernelName} -> {b.MountPoint}",
+                    MatchDescription: "HP Prime G1 Recovery (MSC)",
+                    Path: $"{diskPath} ({instanceId})",
                     HasAccess: true));
             }
+            AddBlockEntries(entries, WindowsVolumeHelper.EnumerateWindowsRemovableVolumes());
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            ScanBulkTransport(entries, ct);
+            var blocks = await BlockDeviceHelper.EnumerateMacOsAsync(ct).ConfigureAwait(false);
+            AddBlockEntries(entries, blocks);
         }
 
         return entries
@@ -114,6 +122,64 @@ public sealed class UsbDiagnosticsScanner
             if (hasFls2) return "HP Prime Rev.C FlintOS Bootloader";
             if (hasFls3) return "HP Prime Rev.C FlintOS";
             if (hasCdc) return "HP 39GII FlintOS / ExistOS USB CDC+MSC";
+        }
+        return DescribeKnownVidPid(vid, pid);
+    }
+
+    private void ScanBulkTransport(List<UsbDiagnosticEntry> entries, CancellationToken ct)
+    {
+        if (_usbBulk is null) return;
+        foreach (var u in _usbBulk.Enumerate())
+        {
+            ct.ThrowIfCancellationRequested();
+            string match = DescribeInterfaceTuple(u.VendorId, u.ProductId, u.InterfaceClass, u.InterfaceSubClass, u.InterfaceProtocol);
+            entries.Add(new UsbDiagnosticEntry(
+                Transport: "USB",
+                VendorId: u.VendorId,
+                ProductId: u.ProductId,
+                Manufacturer: u.Manufacturer,
+                Product: u.Product,
+                SerialNumber: u.SerialNumber,
+                MatchDescription: match,
+                Path: u.DeviceNodePath,
+                HasAccess: true));
+        }
+    }
+
+    private static void AddBlockEntries(List<UsbDiagnosticEntry> entries, IReadOnlyList<BlockDeviceInfo> blocks)
+    {
+        foreach (var b in blocks.Where(x => x.IsHotplug))
+        {
+            string match = BlockDeviceHelper.IsEdbVirtualDisk(b)
+                ? "HP 39GII EDB Virtual Disk"
+                : BlockDeviceHelper.IsUserDataMscDisk(b)
+                    ? "FlintOS/ExistOS User Data MSC"
+                    : "Hotplug Block Device";
+
+            entries.Add(new UsbDiagnosticEntry(
+                Transport: "Block",
+                VendorId: 0,
+                ProductId: 0,
+                Manufacturer: b.Vendor,
+                Product: string.IsNullOrEmpty(b.Label) ? b.Model : $"{b.Model} [{b.Label}]",
+                SerialNumber: string.Empty,
+                MatchDescription: match,
+                Path: string.IsNullOrEmpty(b.MountPoint) ? b.KernelName : $"{b.KernelName} -> {b.MountPoint}",
+                HasAccess: true));
+        }
+    }
+
+    private static string DescribeInterfaceTuple(ushort vid, ushort pid, byte cls, byte sub, byte proto)
+    {
+        if (vid == 0x03F0 && pid == 0x0441 && (cls, sub, proto) == (0x08, 0x06, 0x50))
+        {
+            return "HP Prime G1 Recovery (MSC)";
+        }
+        if (vid == 0xCAFE && pid == 0x4003)
+        {
+            if ((cls, sub, proto) == (0xFF, 0xF1, 0x01)) return "HP Prime Rev.C FlintOS Bootloader";
+            if ((cls, sub, proto) == (0xFF, 0xF1, 0x02)) return "HP Prime Rev.C FlintOS";
+            if ((cls, sub, proto) == (0x02, 0x02, 0x01)) return "HP 39GII FlintOS / ExistOS USB CDC+MSC";
         }
         return DescribeKnownVidPid(vid, pid);
     }

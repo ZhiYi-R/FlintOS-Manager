@@ -236,6 +236,11 @@ public sealed class PlatformBlockEdbTransportFactory : IBlockEdbTransportFactory
             return await WindowsDirectEdbTransport.OpenAsync(existingMountPoint ?? devicePath, ct).ConfigureAwait(false);
         }
 
-        throw new PlatformNotSupportedException("Direct EDB block transport currently supports Linux and Windows.");
+        if (OperatingSystem.IsMacOS())
+        {
+            return await MacOsDirectEdbTransport.OpenAsync(devicePath, existingMountPoint, ct).ConfigureAwait(false);
+        }
+
+        throw new PlatformNotSupportedException("Direct EDB block transport supports Linux, Windows, and macOS.");
     }
 }

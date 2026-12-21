@@ -99,32 +99,60 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         }
         else if (OperatingSystem.IsWindows())
         {
-            foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable && d.IsReady))
+            foreach (var b in WindowsVolumeHelper.EnumerateWindowsRemovableVolumes())
             {
-                if (string.Equals(drive.VolumeLabel, "EOSRECDISK", StringComparison.OrdinalIgnoreCase))
-                {
-                    devices.Add(new DeviceDescriptor(
-                        Id: $"hp39gii-edb:{drive.Name}",
-                        Model: CalculatorModel.Hp39gii,
-                        Mode: DeviceConnectionMode.EdbLoader,
-                        DisplayName: "HP 39GII (EDB Loader)",
-                        VendorId: Hp39giiFlashLayout.FlintUsbVid,
-                        ProductId: Hp39giiFlashLayout.FlintUsbPid,
-                        TransportPath: drive.Name,
-                        MountPoint: drive.Name,
-                        SerialNumber: null,
-                        Capabilities: DeviceCapabilities.BackupRawFlash |
-                                      DeviceCapabilities.RestoreRawFlash |
-                                      DeviceCapabilities.FlashFlintOs |
-                                      DeviceCapabilities.SwitchToMsc |
-                                      DeviceCapabilities.Reboot |
-                                      DeviceCapabilities.DiagnosticProbe,
-                        Notes: "FlintOS/ExistOS OSLoader EDB interface."));
-                }
+                AddVolumeDevice(devices, b);
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            var blocks = await BlockDeviceHelper.EnumerateMacOsAsync(ct).ConfigureAwait(false);
+            foreach (var b in blocks)
+            {
+                AddVolumeDevice(devices, b);
             }
         }
 
         return devices;
+    }
+
+    private static void AddVolumeDevice(List<DeviceDescriptor> devices, BlockDeviceInfo b)
+    {
+        if (BlockDeviceHelper.IsEdbVirtualDisk(b))
+        {
+            devices.Add(new DeviceDescriptor(
+                Id: $"hp39gii-edb:{b.KernelName}",
+                Model: CalculatorModel.Hp39gii,
+                Mode: DeviceConnectionMode.EdbLoader,
+                DisplayName: "HP 39GII (EDB Loader)",
+                VendorId: Hp39giiFlashLayout.FlintUsbVid,
+                ProductId: Hp39giiFlashLayout.FlintUsbPid,
+                TransportPath: b.KernelName,
+                MountPoint: b.MountPoint,
+                SerialNumber: null,
+                Capabilities: DeviceCapabilities.BackupRawFlash |
+                              DeviceCapabilities.RestoreRawFlash |
+                              DeviceCapabilities.FlashFlintOs |
+                              DeviceCapabilities.SwitchToMsc |
+                              DeviceCapabilities.Reboot |
+                              DeviceCapabilities.DiagnosticProbe,
+                Notes: "FlintOS/ExistOS OSLoader EDB interface (cmd_port/dat_port)."));
+        }
+        else if (BlockDeviceHelper.IsUserDataMscDisk(b))
+        {
+            devices.Add(new DeviceDescriptor(
+                Id: $"hp39gii-msc:{b.KernelName}",
+                Model: CalculatorModel.Hp39gii,
+                Mode: DeviceConnectionMode.MassStorage,
+                DisplayName: "HP 39GII (MSC Data)",
+                VendorId: Hp39giiFlashLayout.FlintUsbVid,
+                ProductId: Hp39giiFlashLayout.FlintUsbPid,
+                TransportPath: b.KernelName,
+                MountPoint: b.MountPoint,
+                SerialNumber: null,
+                Capabilities: DeviceCapabilities.ManageFiles,
+                Notes: "FlintOS user FatFs volume exposed over USB Mass Storage."));
+        }
     }
 
     public async Task<FlashGeometry> QueryGeometryAsync(DeviceDescriptor device, CancellationToken ct = default)

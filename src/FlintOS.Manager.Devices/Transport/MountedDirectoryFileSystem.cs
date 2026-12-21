@@ -76,6 +76,15 @@ public sealed class MountedDirectoryFileSystem : ICalculatorFileSystem
             return new MountedDirectoryFileSystem(mount, rootLabel, blockDevicePath, unmountOnDispose: mountedByUs);
         }
 
+        if (OperatingSystem.IsMacOS())
+        {
+            bool mountedByUs = string.IsNullOrEmpty(existingMountPoint);
+            string mount = mountedByUs
+                ? await BlockDeviceHelper.MountMacOsDeviceAsync(blockDevicePath, ct).ConfigureAwait(false)
+                : existingMountPoint!;
+            return new MountedDirectoryFileSystem(mount, rootLabel, blockDevicePath, unmountOnDispose: mountedByUs);
+        }
+
         return new MountedDirectoryFileSystem(existingMountPoint ?? blockDevicePath, rootLabel, blockDevicePath, unmountOnDispose: false);
     }
 
@@ -233,6 +242,14 @@ public sealed class MountedDirectoryFileSystem : ICalculatorFileSystem
         {
             await BlockDeviceHelper.UnmountLinuxDeviceAsync(_blockDevicePath, ct).ConfigureAwait(false);
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            await BlockDeviceHelper.EjectMacOsDeviceAsync(_blockDevicePath ?? _rootFullPath, ct).ConfigureAwait(false);
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            await Task.Run(() => WindowsVolumeHelper.EjectWindowsVolume(_rootFullPath), ct).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -242,11 +259,18 @@ public sealed class MountedDirectoryFileSystem : ICalculatorFileSystem
             return;
         }
         _disposed = true;
-        if (_unmountOnDispose && OperatingSystem.IsLinux() && !string.IsNullOrEmpty(_blockDevicePath))
+        if (_unmountOnDispose && !string.IsNullOrEmpty(_blockDevicePath))
         {
             try
             {
-                await BlockDeviceHelper.UnmountLinuxDeviceAsync(_blockDevicePath, CancellationToken.None).ConfigureAwait(false);
+                if (OperatingSystem.IsLinux())
+                {
+                    await BlockDeviceHelper.UnmountLinuxDeviceAsync(_blockDevicePath, CancellationToken.None).ConfigureAwait(false);
+                }
+                else if (OperatingSystem.IsMacOS())
+                {
+                    await BlockDeviceHelper.UnmountMacOsDeviceAsync(_blockDevicePath, CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch
             {

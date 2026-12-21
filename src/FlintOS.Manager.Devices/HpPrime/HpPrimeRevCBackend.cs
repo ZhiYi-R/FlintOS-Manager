@@ -124,6 +124,28 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                 Notes: "USB MSC recovery (Symb+Reset). Safe 1 MiB boot slot write and stock OS restore."));
         }
 
+        if (OperatingSystem.IsWindows() && !list.Any(d => d.Mode == DeviceConnectionMode.PrimeRecoveryMsc))
+        {
+            foreach (var (diskPath, instanceId) in WindowsScsiPassThroughTransport.EnumeratePrimeRecoveryDisks())
+            {
+                list.Add(new DeviceDescriptor(
+                    Id: $"hpprime-rec-sptd:{diskPath}",
+                    Model: CalculatorModel.HpPrimeRevC,
+                    Mode: DeviceConnectionMode.PrimeRecoveryMsc,
+                    DisplayName: "HP Prime Rev.C (Recovery)",
+                    VendorId: PrimeBxcBoot0Client.RecoveryVid,
+                    ProductId: PrimeBxcBoot0Client.RecoveryPid,
+                    TransportPath: diskPath,
+                    MountPoint: null,
+                    SerialNumber: null,
+                    Capabilities: DeviceCapabilities.FlashFlintOs |
+                                  DeviceCapabilities.BundleFirmware |
+                                  DeviceCapabilities.Reboot |
+                                  DeviceCapabilities.DiagnosticProbe,
+                    Notes: $"USBSTOR SCSI pass-through recovery ({instanceId}). Safe 1 MiB boot slot write and stock OS restore."));
+            }
+        }
+
         foreach (var h in _hid.Enumerate(PrimeHidProtocol.VendorIdHp))
         {
             if (h.ProductId is PrimeHidProtocol.PidPrimeG1Legacy or PrimeHidProtocol.PidPrimeG1Modern)
@@ -408,12 +430,6 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             return OperationResult.Fail("Direct Bootloader flashing requires Recovery Mode (03F0:0441 MSC; hold Symb + Reset).");
         }
 
-        var usbDev = FindRecoveryDevice(device);
-        if (usbDev is null)
-        {
-            return OperationResult.Fail("HP Prime recovery device is no longer connected.");
-        }
-
         byte[] romData;
         string label;
         string note;
@@ -437,11 +453,19 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             _log.Info("HPPrime", $"Flashing 1 MiB boot slot from {label} ({note})...");
         }
 
-        await Task.Run(() =>
+        bool found = await Task.Run(() =>
         {
-            using var stream = _usbBulk.Open(usbDev, detachKernelDriver: true);
-            new PrimeBxcBoot0Client(stream).Flash1MiBSlot(romData, spec.RebootAfterFlash, progress, ct);
+            var opened = OpenBxcBoot0Client(device);
+            if (opened is null) return false;
+            using var lease = opened.Value.Lease;
+            opened.Value.Client.Flash1MiBSlot(romData, spec.RebootAfterFlash, progress, ct);
+            return true;
         }, ct).ConfigureAwait(false);
+
+        if (!found)
+        {
+            return OperationResult.Fail("HP Prime recovery device is no longer connected.");
+        }
 
         string msg = spec.RestoreStockFromSource
             ? $"Restored stock HP Prime OS ({note})."
@@ -524,13 +548,15 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
         if (device.Mode == DeviceConnectionMode.PrimeRecoveryMsc)
         {
-            var usbDev = FindRecoveryDevice(device);
-            if (usbDev is null) return OperationResult.Fail("HP Prime recovery device is no longer connected.");
-            await Task.Run(() =>
+            bool found = await Task.Run(() =>
             {
-                using var stream = _usbBulk.Open(usbDev, detachKernelDriver: true);
-                new PrimeBxcBoot0Client(stream).Reboot();
+                var opened = OpenBxcBoot0Client(device);
+                if (opened is null) return false;
+                using var lease = opened.Value.Lease;
+                opened.Value.Client.Reboot();
+                return true;
             }, ct).ConfigureAwait(false);
+            if (!found) return OperationResult.Fail("HP Prime recovery device is no longer connected.");
             _log.Info("HPPrime", "Sent BXCBOOT0 REBOOT command (0x0000BEC1).");
             return OperationResult.Ok("Sent REBOOT command to HP Prime recovery mode.");
         }
@@ -643,13 +669,14 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
         if (device.Mode == DeviceConnectionMode.PrimeRecoveryMsc)
         {
-            var usbDev = FindRecoveryDevice(device);
-            if (usbDev is null) return OperationResult.Fail("HP Prime recovery device is no longer connected.");
             var p = await Task.Run(() =>
             {
-                using var stream = _usbBulk.Open(usbDev, detachKernelDriver: true);
-                return new PrimeBxcBoot0Client(stream).Probe(ct);
+                var opened = OpenBxcBoot0Client(device);
+                if (opened is null) return null;
+                using var lease = opened.Value.Lease;
+                return opened.Value.Client.Probe(ct);
             }, ct).ConfigureAwait(false);
+            if (p is null) return OperationResult.Fail("HP Prime recovery device is no longer connected.");
 
             string summary = $"BXCBOOT0 OK | {p.Vendor} {p.Product} rev {p.Revision} | {p.SizeMiB:F2} MiB";
             string detail =
@@ -774,6 +801,19 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         device.Mode == DeviceConnectionMode.PrimeStage3Os
             ? FindStage3Device(device)
             : FindStage2Device(device);
+
+    private (PrimeBxcBoot0Client Client, IDisposable Lease)? OpenBxcBoot0Client(DeviceDescriptor device)
+    {
+        if (device.Id.StartsWith("hpprime-rec-sptd:", StringComparison.Ordinal))
+        {
+            var sptd = new WindowsScsiPassThroughTransport(device.TransportPath);
+            return (new PrimeBxcBoot0Client(sptd), sptd);
+        }
+        var usbDev = FindRecoveryDevice(device);
+        if (usbDev is null) return null;
+        var stream = _usbBulk.Open(usbDev, detachKernelDriver: true);
+        return (new PrimeBxcBoot0Client(stream), stream);
+    }
 
     private UsbBulkDeviceDescriptor? FindRecoveryDevice(DeviceDescriptor device) =>
         _usbBulk.Enumerate(

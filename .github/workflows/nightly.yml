@@ -284,6 +284,10 @@ jobs:
           </plist>
           EOF
           chmod +x "${APP}/Contents/MacOS/FlintOS.Manager.App"
+          brew install libusb
+          LIBUSB_PREFIX="$(brew --prefix libusb)"
+          cp "${LIBUSB_PREFIX}/lib/libusb-1.0.0.dylib" "${APP}/Contents/MacOS/libusb-1.0.dylib"
+          install_name_tool -id "@loader_path/libusb-1.0.dylib" "${APP}/Contents/MacOS/libusb-1.0.dylib"
           codesign --force --deep --sign - "${APP}"
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent "${APP}" "dist/${ARCHIVE}"

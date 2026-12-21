@@ -9,6 +9,11 @@
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
         <Button Content="{Binding L.Scan}" Command="{Binding ScanCommand}" Classes="Ghost" />
         <Button Content="{Binding L.ExportUdev}" Command="{Binding ExportUdevRulesCommand}" Classes="Ghost" />
+        <Button Content="{Binding L.NandSelfTest}"
+                Command="{Binding RunNandSelfTestCommand}"
+                Theme="{DynamicResource OutlineButton}"
+                IsVisible="{Binding ShowNandSelfTest}"
+                IsEnabled="{Binding CanRunNandSelfTest}" />
         <Button Content="{Binding L.ProtocolProbe}" Command="{Binding ProbeSelectedDeviceCommand}" Classes="PrimaryAction" />
       </StackPanel>
     </Grid>

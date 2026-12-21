@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using FlintOS.Manager.Core.Models;
 using FlintOS.Manager.Core.Protocols;
+using FlintOS.Manager.Core.Services;
 using FlintOS.Manager.Devices.HpPrime;
 using FlintOS.Manager.Devices.Transport;
 using Xunit;
@@ -170,6 +172,105 @@ public sealed class PrimeProtocolTests : IDisposable
         Assert.True(fake.PoweredOff);
     }
 
+    [Fact]
+    public void Fls2Client_FlashOsFormatSelfTestAndRebootBl()
+    {
+        byte[] stage3 = BuildRom(PrimePreamble.DramBase, 32 * 1024);
+        uint expectedCrc = ChecksumUtils.ComputeCrc32(stage3);
+        byte[] nand = new byte[256 * 1024];
+
+        var fake = new FakeFls2Stream(nand);
+        var cli = new PrimeFls2Client(fake);
+
+        // Flash OS happy path
+        var pcts = new List<int>();
+        uint rbCrc = cli.FlashOsToNand(stage3, bootAfterFlash: true,
+            progress: new SyncProgress<FlashOperationProgress>(p => pcts.Add((int)p.Percentage)));
+        Assert.Equal(expectedCrc, rbCrc);
+        Assert.Equal(stage3, fake.FlashedBytes);
+        Assert.True(fake.Booted);
+        Assert.Contains(100, pcts);
+
+        // Flash OS readback CRC mismatch
+        fake.CorruptNextFlashOsCrc = true;
+        Assert.Throws<InvalidDataException>(() => cli.FlashOsToNand(stage3, bootAfterFlash: false));
+
+        // Format FAT16 checks FMT1 magic and returns sector count
+        uint sectors = cli.FormatFat();
+        Assert.Equal(513008U, sectors);
+        Assert.True(fake.FormattedWithMagic);
+
+        // NAND self-test PASS and FAIL
+        var passDiag = cli.RunNandSelfTest();
+        Assert.True(passDiag.Passed);
+        Assert.Equal(2U, passDiag.LockMode);
+        Assert.Equal(0x00FFFFE0U, passDiag.NfEblk);
+        Assert.Equal(0xE0U, passDiag.NandStatus);
+
+        fake.FailNextSelfTest = true;
+        var failDiag = cli.RunNandSelfTest();
+        Assert.False(failDiag.Passed);
+        Assert.Equal(0x20U, failDiag.Step);
+
+        // Reboot to BL normal + immediate disconnect tolerance
+        cli.RebootToBootloader();
+        Assert.True(fake.RebootedToBootloader);
+        fake.DisconnectOnReset = true;
+        cli.RebootToBootloader();
+    }
+
+    [Fact]
+    public async Task HpPrimeRevCBackend_Stage3DiscoveryProbeAndTransition()
+    {
+        byte[] stage3 = BuildRom(PrimePreamble.DramBase, 32 * 1024);
+        string romPath = Path.Combine(_tempDir, "FLINTOS.ROM");
+        await File.WriteAllBytesAsync(romPath, stage3);
+
+        var transport = new FakeStageTransitionTransport(stage3);
+        var backend = new HpPrimeRevCBackend(new EmptyHidTransport(), transport, new NoOpArchiveService(), new OperationLogService());
+
+        var found = await backend.DiscoverAsync();
+        var osDev = Assert.Single(found, d => d.Mode == DeviceConnectionMode.PrimeStage3Os);
+        Assert.True(osDev.HasCapability(DeviceCapabilities.RebootBootloader));
+        Assert.True(osDev.HasCapability(DeviceCapabilities.FlashPrimeOs));
+        Assert.True(osDev.HasCapability(DeviceCapabilities.FormatFat));
+        Assert.True(osDev.HasCapability(DeviceCapabilities.NandSelfTest));
+
+        var probe = await backend.ProbeDiagnosticsAsync(osDev);
+        Assert.True(probe.Success);
+        Assert.Contains("FlintOS", probe.Message);
+        Assert.DoesNotContain("Stage-", probe.Message);
+        Assert.DoesNotContain("Stage-", probe.Detail!);
+        Assert.Contains("RW", probe.Detail);
+        Assert.False(transport.InStage2);
+
+        // RebootToBootloader transitions Stage-3 -> Stage-2
+        var blRes = await backend.RebootToBootloaderAsync(osDev);
+        Assert.True(blRes.Success);
+        Assert.True(transport.InStage2);
+
+        var s2Dev = Assert.Single(await backend.DiscoverAsync(), d => d.Mode == DeviceConnectionMode.PrimeStage2Loader);
+        var flashSpec = new FirmwarePackageSpec(
+            CalculatorModel.HpPrimeRevC,
+            Array.Empty<FirmwareImageItem>(),
+            BootLoaderToRamFirst: false,
+            RebootAfterFlash: false,
+            CustomPayloadPath: romPath,
+            FlashOsToNand: true);
+
+        // RO Stage-2 refuses FlashOs cleanly
+        transport.Flags = 0x1FU;
+        var roRes = await backend.FlashFirmwareAsync(s2Dev, flashSpec);
+        Assert.False(roRes.Success);
+        Assert.Contains("read-only", roRes.Message, StringComparison.OrdinalIgnoreCase);
+
+        // RW Stage-2 flashes and verifies readback CRC32
+        transport.Flags = 0x3FU;
+        var rwRes = await backend.FlashFirmwareAsync(s2Dev, flashSpec);
+        Assert.True(rwRes.Success);
+        Assert.Contains("CRC32", rwRes.Message);
+    }
+
     private static void WriteEntry(ZipArchive zip, string name, byte[] data)
     {
         var e = zip.CreateEntry(name);
@@ -302,12 +403,20 @@ public sealed class PrimeProtocolTests : IDisposable
         private int _ramRemaining;
         private readonly MemoryStream _ramBuf = new();
 
+        public uint Flags { get; set; } = 0x3FU;
         public bool Booted { get; private set; }
         public uint BootEntry { get; private set; }
         public byte[] LoadedRam => _ramBuf.ToArray();
+        public byte[] FlashedBytes { get; private set; } = Array.Empty<byte>();
         public bool CorruptNextNandChunk { get; set; }
+        public bool CorruptNextFlashOsCrc { get; set; }
+        public bool FailNextSelfTest { get; set; }
+        public bool DisconnectOnReset { get; set; }
+        public bool FormattedWithMagic { get; private set; }
         public bool Rebooted { get; private set; }
         public bool PoweredOff { get; private set; }
+        public bool RebootedToBootloader { get; private set; }
+        public Action? OnRebootToBootloader { get; set; }
 
         public int BulkWrite(byte endpoint, ReadOnlySpan<byte> data, int timeoutMs = 5000)
         {
@@ -333,7 +442,7 @@ public sealed class PrimeProtocolTests : IDisposable
             switch (cmd)
             {
                 case PrimeFls2Client.CmdPing:
-                    EnqueueResp(0, 0x00010002U, 0x1FU);
+                    EnqueueResp(0, 0x00010002U, Flags);
                     break;
                 case PrimeFls2Client.CmdInfo:
                     EnqueueResp(0, 64, 0);
@@ -348,7 +457,7 @@ public sealed class PrimeProtocolTests : IDisposable
                     BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(28, 4), (uint)nand.Length);
                     BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(32, 4), (uint)(nand.Length / 512));
                     BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(36, 4), 4100U);
-                    BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(40, 4), 0x1FU);
+                    BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(40, 4), Flags);
                     Enqueue(info);
                     break;
                 case PrimeFls2Client.CmdRamLoad:
@@ -372,13 +481,58 @@ public sealed class PrimeProtocolTests : IDisposable
                     EnqueueResp(0, crc, (uint)chunk.Length);
                     Enqueue(chunk);
                     break;
+                case PrimeFls2Client.CmdFlashOs:
+                    FlashedBytes = _ramBuf.ToArray();
+                    uint flashCrc = ChecksumUtils.ComputeCrc32(FlashedBytes);
+                    if (CorruptNextFlashOsCrc)
+                    {
+                        CorruptNextFlashOsCrc = false;
+                        flashCrc ^= 0x12345678U;
+                    }
+                    EnqueueResp(0, flashCrc, (uint)FlashedBytes.Length);
+                    break;
+                case PrimeFls2Client.CmdFormatFat:
+                    if (arg0 != PrimeFls2Client.FormatFatMagic)
+                    {
+                        EnqueueResp(1, arg0, 0);
+                        break;
+                    }
+                    FormattedWithMagic = true;
+                    EnqueueResp(0, 0, 513008U);
+                    break;
+                case PrimeFls2Client.CmdNandSelfTest:
+                {
+                    uint step = FailNextSelfTest ? 0x20U : 0U;
+                    FailNextSelfTest = false;
+                    EnqueueResp(step == 0 ? 0U : 5U, 48U, step);
+                    byte[] diag = new byte[48];
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(0, 4), step);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(4, 4), 2U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(8, 4), 0x0080001DU);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(12, 4), 0x80U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(16, 4), 0x00FFFFE0U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(20, 4), 0x00010047U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(24, 4), 0x0U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(28, 4), 0xE0U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(32, 4), 0x0U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(36, 4), 0x81007770U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(40, 4), 0x00000047U);
+                    BinaryPrimitives.WriteUInt32LittleEndian(diag.AsSpan(44, 4), 0x81007770U);
+                    Enqueue(diag);
+                    break;
+                }
                 case PrimeFls2Client.CmdReboot:
                     Rebooted = true;
-                    EnqueueResp(0, 0, 0);
+                    if (!DisconnectOnReset) EnqueueResp(0, 0, 0);
                     break;
                 case PrimeFls2Client.CmdPowerOff:
                     PoweredOff = true;
-                    EnqueueResp(0, 0, 0);
+                    if (!DisconnectOnReset) EnqueueResp(0, 0, 0);
+                    break;
+                case PrimeFls2Client.CmdRebootBootloader:
+                    RebootedToBootloader = true;
+                    OnRebootToBootloader?.Invoke();
+                    if (!DisconnectOnReset) EnqueueResp(0, 0, 0);
                     break;
                 default:
                     EnqueueResp(1, cmd, 0);
@@ -398,7 +552,7 @@ public sealed class PrimeProtocolTests : IDisposable
         public void BulkReadExact(byte endpoint, Span<byte> buffer, int timeoutMs = 5000)
         {
             int n = BulkRead(endpoint, buffer, timeoutMs);
-            Assert.Equal(buffer.Length, n);
+            if (n != buffer.Length) throw new IOException($"Short mock read: {n}/{buffer.Length}");
         }
 
         public void Dispose() { }
@@ -417,5 +571,62 @@ public sealed class PrimeProtocolTests : IDisposable
             BinaryPrimitives.WriteUInt32LittleEndian(resp.Slice(12, 4), v1);
             Enqueue(resp);
         }
+    }
+
+    private sealed class FakeStageTransitionTransport(byte[] nandData) : IUsbBulkTransport
+    {
+        public bool InStage2 { get; private set; }
+        public uint Flags { get; set; } = 0x3FU;
+
+        public IReadOnlyList<UsbBulkDeviceDescriptor> Enumerate(
+            ushort? vendorId = null,
+            ushort? productId = null,
+            (byte Class, byte SubClass, byte Protocol)? interfaceFilter = null)
+        {
+            if (vendorId != PrimeFls2Client.Stage2Vid || productId != PrimeFls2Client.Stage2Pid) return [];
+            var want = InStage2
+                ? (PrimeFls2Client.Stage2Class, PrimeFls2Client.Stage2SubClass, PrimeFls2Client.Stage2Proto)
+                : (PrimeFls2Client.Stage3Class, PrimeFls2Client.Stage3SubClass, PrimeFls2Client.Stage3Proto);
+            if (interfaceFilter is { } f && f != want) return [];
+            return
+            [
+                new UsbBulkDeviceDescriptor(
+                    PrimeFls2Client.Stage2Vid,
+                    PrimeFls2Client.Stage2Pid,
+                    want.Item1,
+                    want.Item2,
+                    want.Item3,
+                    0,
+                    InStage2 ? "/dev/bus/usb/001/060" : "/dev/bus/usb/001/059",
+                    "/sys/bus/usb/devices/1-1",
+                    "FlintOS",
+                    "HP Prime Rev.C",
+                    "PRIME-TEST"),
+            ];
+        }
+
+        public IUsbBulkStream Open(UsbBulkDeviceDescriptor device, bool detachKernelDriver = false)
+        {
+            uint flags = InStage2 ? (Flags & ~(1U << 8)) : (Flags | (1U << 8));
+            return new FakeFls2Stream(nandData)
+            {
+                Flags = flags,
+                OnRebootToBootloader = () => InStage2 = true,
+            };
+        }
+    }
+
+    private sealed class EmptyHidTransport : IHidTransport
+    {
+        public IReadOnlyList<HidDeviceDescriptor> Enumerate(ushort? vendorId = null, ushort? productId = null) => [];
+        public IHidStream Open(HidDeviceDescriptor device) => throw new NotSupportedException();
+    }
+
+    private sealed class NoOpArchiveService : IBackupArchiveService
+    {
+        public Task<string> WriteManifestAsync(string imagePath, FlashBackupManifest manifest, CancellationToken ct = default) => Task.FromResult(imagePath + ".json");
+        public Task<IReadOnlyList<FlashBackupArchiveEntry>> ScanDirectoryAsync(string directory, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FlashBackupArchiveEntry>>([]);
+        public Task<BackupVerificationResult> VerifyArchiveAsync(FlashBackupArchiveEntry entry, CancellationToken ct = default) => Task.FromResult(new BackupVerificationResult(true, "ok", "", ""));
+        public BackupVerificationResult CheckRestoreCompatibility(FlashBackupArchiveEntry entry, CalculatorModel targetModel, FlashGeometry? targetGeometry) => new(true, "ok", null, null);
     }
 }

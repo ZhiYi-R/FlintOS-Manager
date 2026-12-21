@@ -6,6 +6,7 @@ namespace FlintOS.Manager.Devices.Transport;
 public sealed class LinuxUsbDevFsTransport : IUsbBulkTransport
 {
     private const int O_RDWR = 2;
+    private const int ENOENT = 2;
     private const int EINTR = 4;
     private const int EACCES = 13;
     private const int ENODATA = 61;
@@ -111,10 +112,18 @@ public sealed class LinuxUsbDevFsTransport : IUsbBulkTransport
             throw new PlatformNotSupportedException("Native usbdevfs USB bulk transport is currently supported on Linux only.");
         }
 
-        int fd = OpenFile(device.DeviceNodePath, O_RDWR, 0);
+        int fd = -1;
+        int errno = 0;
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            fd = OpenFile(device.DeviceNodePath, O_RDWR, 0);
+            if (fd >= 0) break;
+            errno = Marshal.GetLastPInvokeError();
+            if (errno is not (EACCES or ENOENT) || attempt == 5) break;
+            Thread.Sleep(80);
+        }
         if (fd < 0)
         {
-            int errno = Marshal.GetLastPInvokeError();
             if (errno == EACCES)
             {
                 throw new UnauthorizedAccessException(

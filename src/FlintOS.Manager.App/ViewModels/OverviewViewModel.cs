@@ -30,6 +30,14 @@ public sealed partial class OverviewViewModel : PageViewModelBase
     [ObservableProperty] private string _pathText = "-";
     [ObservableProperty] private bool _canSwitchMsc;
     [ObservableProperty] private bool _canReboot;
+    [ObservableProperty] private bool _canRebootBootloader;
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        CanSwitchMsc = Device?.HasCapability(DeviceCapabilities.SwitchToMsc) == true && !value;
+        CanReboot = Device?.HasCapability(DeviceCapabilities.Reboot) == true && !value;
+        CanRebootBootloader = Device?.HasCapability(DeviceCapabilities.RebootBootloader) == true && !value;
+    }
 
     public OverviewViewModel(IDeviceManagerService deviceManager, IOperationLogService log, LocalizationService loc)
     {
@@ -51,6 +59,7 @@ public sealed partial class OverviewViewModel : PageViewModelBase
             PathText = "-";
             CanSwitchMsc = false;
             CanReboot = false;
+            CanRebootBootloader = false;
             LoadDefaultPartitions(CalculatorModel.Hp39gii);
             return;
         }
@@ -59,8 +68,9 @@ public sealed partial class OverviewViewModel : PageViewModelBase
         ModeText = FormatHelpers.FormatMode(device.Mode);
         VidPidText = device.VidPid;
         PathText = string.IsNullOrEmpty(device.MountPoint) ? device.TransportPath : $"{device.TransportPath} ({device.MountPoint})";
-        CanSwitchMsc = device.HasCapability(DeviceCapabilities.SwitchToMsc);
-        CanReboot = device.HasCapability(DeviceCapabilities.Reboot);
+        CanSwitchMsc = device.HasCapability(DeviceCapabilities.SwitchToMsc) && !IsBusy;
+        CanReboot = device.HasCapability(DeviceCapabilities.Reboot) && !IsBusy;
+        CanRebootBootloader = device.HasCapability(DeviceCapabilities.RebootBootloader) && !IsBusy;
         LoadDefaultPartitions(device.Model);
     }
 
@@ -122,6 +132,22 @@ public sealed partial class OverviewViewModel : PageViewModelBase
         {
             var res = await backend.RebootAsync(Device, ct).ConfigureAwait(true);
             if (!res.Success) _log.Error("Overview", res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RebootToBootloaderAsync()
+    {
+        if (Device is null || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        await RunOperation(L.EnterBootloader, async (_, ct) =>
+        {
+            var res = await backend.RebootToBootloaderAsync(Device, ct).ConfigureAwait(true);
+            if (!res.Success) _log.Error("Overview", res.Message);
+            else _log.Info("Overview", res.Message);
+            if (RefreshRequested is not null) await RefreshRequested().ConfigureAwait(true);
         }).ConfigureAwait(true);
     }
 }

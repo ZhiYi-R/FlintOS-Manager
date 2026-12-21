@@ -18,13 +18,19 @@ public sealed partial class DiagnosticsViewModel : PageViewModelBase
     public override string PageKey => "diagnostics";
     public LocalizationService L { get; }
     public Func<string, Func<IProgress<FlashOperationProgress>, CancellationToken, Task>, Task>? RunOperation { get; set; }
+    public Func<Task>? RefreshRequested { get; set; }
 
     public ObservableCollection<UsbDiagnosticEntry> Entries { get; } = new();
 
     [ObservableProperty] private DeviceDescriptor? _device;
+    [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _probeOutput = string.Empty;
 
     public bool HasProbeOutput => !string.IsNullOrWhiteSpace(ProbeOutput);
+    public bool ShowNandSelfTest => Device?.HasCapability(DeviceCapabilities.NandSelfTest) == true;
+    public bool CanRunNandSelfTest => ShowNandSelfTest && !IsBusy;
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanRunNandSelfTest));
 
     private const string UdevRulesContent = """
 # FlintOS Manager Linux udev rules
@@ -58,7 +64,14 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="2441", MODE="0666
 
     partial void OnProbeOutputChanged(string value) => OnPropertyChanged(nameof(HasProbeOutput));
 
-    public void SetDevice(DeviceDescriptor? device) => Device = device;
+    public void SetDevice(DeviceDescriptor? device)
+    {
+        Device = device;
+        OnPropertyChanged(nameof(ShowNandSelfTest));
+        OnPropertyChanged(nameof(CanRunNandSelfTest));
+    }
+
+    public void RefreshLocalizedText() => SetDevice(Device);
 
     [RelayCommand]
     public async Task ScanAsync()
@@ -90,6 +103,26 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="2441", MODE="0666
             var res = await backend.ProbeDiagnosticsAsync(Device, ct).ConfigureAwait(true);
             ProbeOutput = string.IsNullOrEmpty(res.Detail) ? res.Message : $"{res.Message}\n\n{res.Detail}";
             if (!res.Success) _log.Warn("Diagnostics", res.Message);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RunNandSelfTestAsync()
+    {
+        if (Device is null || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(Device);
+        if (backend is null) return;
+
+        bool wasStage3 = Device.Mode == DeviceConnectionMode.PrimeStage3Os;
+        await RunOperation(L.NandSelfTest, async (progress, ct) =>
+        {
+            var res = await backend.RunNandSelfTestAsync(Device, progress, ct).ConfigureAwait(true);
+            ProbeOutput = string.IsNullOrEmpty(res.Detail) ? res.Message : $"{res.Message}\n\n{res.Detail}";
+            if (!res.Success) _log.Error("Diagnostics", res.Message);
+            if (wasStage3 && RefreshRequested is not null)
+            {
+                await RefreshRequested().ConfigureAwait(true);
+            }
         }).ConfigureAwait(true);
     }
 

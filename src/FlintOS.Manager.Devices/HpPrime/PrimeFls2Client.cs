@@ -30,9 +30,30 @@ public sealed record PrimeStage2Info(
     public bool IsFatMounted => (Flags & (1U << 2)) != 0;
     public bool HasFlintOs => (Flags & (1U << 3)) != 0;
     public bool HasStockOs => (Flags & (1U << 4)) != 0;
+    public bool IsNandWritable => (Flags & (1U << 5)) != 0;
+    public bool IsStage3Os => (Flags & (1U << 8)) != 0;
     public uint ArmMhz => ArmClkHz / 1_000_000U;
     public uint HclkMhz => HclkHz / 1_000_000U;
     public uint PclkMhz => PclkHz / 1_000_000U;
+}
+
+public sealed record PrimeNandSelfTestDiag(
+    uint Status,
+    uint Step,
+    uint RespStep,
+    uint LockMode,
+    uint NfStat,
+    uint NfSblk,
+    uint NfEblk,
+    uint NfCont,
+    uint GplDat,
+    uint NandStatus,
+    uint EccErr0,
+    uint NfConf,
+    uint BootNfCont,
+    uint BootNfConf)
+{
+    public bool Passed => Status == 0 && Step == 0;
 }
 
 public sealed class PrimeFls2Client
@@ -42,6 +63,9 @@ public sealed class PrimeFls2Client
     public const byte Stage2Class = 0xFF;
     public const byte Stage2SubClass = 0xF1;
     public const byte Stage2Proto = 0x01;
+    public const byte Stage3Class = 0xFF;
+    public const byte Stage3SubClass = 0xF1;
+    public const byte Stage3Proto = 0x02;
 
     public const byte EpOut = 0x02;
     public const byte EpIn = 0x81;
@@ -52,8 +76,13 @@ public sealed class PrimeFls2Client
     public const uint CmdRamLoad = 0x10;
     public const uint CmdBoot = 0x11;
     public const uint CmdNandReadVirt = 0x20;
+    public const uint CmdFlashOs = 0x21;
+    public const uint CmdFormatFat = 0x22;
+    public const uint CmdNandSelfTest = 0x23;
     public const uint CmdReboot = 0x30;
     public const uint CmdPowerOff = 0x31;
+    public const uint CmdRebootBootloader = 0x32;
+    public const uint FormatFatMagic = 0x464D5431U; // "FMT1"
 
     public const int NandChunkMax = 131072; // 128 KiB
     public const uint FatVirtualBase = 0x00502000U;
@@ -136,10 +165,11 @@ public sealed class PrimeFls2Client
             LastLoadCrc32: ReadU32(raw, 60));
     }
 
-    public void RamBootOs(
+    public (PrimePreambleInfo Preamble, uint Crc32) RamLoadOs(
         ReadOnlySpan<byte> romData,
         IProgress<FlashOperationProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string stageLabel = "RAM Load FLINTOS.ROM")
     {
         var pre = PrimePreamble.ParseAndValidate(romData, allowStage2: false, requireStage3: true);
         uint hostCrc = ChecksumUtils.ComputeCrc32(romData);
@@ -164,7 +194,7 @@ public sealed class PrimeFls2Client
             sent += n;
             double speed = sw.Elapsed.TotalSeconds > 0.05 ? sent / sw.Elapsed.TotalSeconds : 0;
             progress?.Report(new FlashOperationProgress(
-                "RAM Boot FLINTOS.ROM",
+                stageLabel,
                 sent,
                 romData.Length,
                 0,
@@ -174,7 +204,7 @@ public sealed class PrimeFls2Client
                 $"{sent}/{romData.Length} B"));
         }
 
-        var (finStatus, devCrc, devSize) = ReceiveResponse(timeoutMs: 10000);
+        var (finStatus, devCrc, devSize) = ReceiveResponse(timeoutMs: 30000);
         if (finStatus != 0)
         {
             throw new IOException($"FLS2 RAM_LOAD finish failed: status={finStatus}.");
@@ -185,11 +215,129 @@ public sealed class PrimeFls2Client
                 $"CRC/size mismatch: device size={devSize} crc=0x{devCrc:X8}, host size={romData.Length} crc=0x{hostCrc:X8}.");
         }
 
+        return (pre, hostCrc);
+    }
+
+    public void RamBootOs(
+        ReadOnlySpan<byte> romData,
+        IProgress<FlashOperationProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var (pre, hostCrc) = RamLoadOs(romData, progress, ct, stageLabel: "RAM Boot FLINTOS.ROM");
         var (bootStatus, _, _) = SendCommand(CmdBoot, pre.Entry, hostCrc);
         if (bootStatus != 0)
         {
             throw new IOException($"FLS2 BOOT rejected: status={bootStatus}.");
         }
+    }
+
+    public uint FlashOsToNand(
+        ReadOnlySpan<byte> romData,
+        bool bootAfterFlash = true,
+        IProgress<FlashOperationProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var scaledProgress = progress is null
+            ? null
+            : new SyncForwardProgress(p => progress.Report(new FlashOperationProgress(
+                p.Stage,
+                (long)Math.Round(p.Percentage * 0.70),
+                100,
+                p.CurrentPage,
+                p.CurrentBlock,
+                p.SpeedBytesPerSec,
+                p.EstimatedRemaining,
+                p.Message)));
+
+        var (pre, hostCrc) = RamLoadOs(romData, scaledProgress, ct, stageLabel: "RAM Load FLINTOS.ROM");
+
+        progress?.Report(new FlashOperationProgress(
+            "Flash NAND",
+            75,
+            100,
+            0,
+            0,
+            0,
+            null,
+            "Writing 0:/FLINTOS.ROM & verifying CRC32..."));
+
+        var (st, rbCrc, rbSize) = SendCommand(CmdFlashOs, (uint)romData.Length, hostCrc, timeoutMs: 120000);
+        if (st != 0)
+        {
+            throw new IOException($"FLS2 FLASH_OS failed: status={st} val0=0x{rbCrc:X8} val1=0x{rbSize:X8}.");
+        }
+        if (rbSize != (uint)romData.Length || rbCrc != hostCrc)
+        {
+            throw new InvalidDataException(
+                $"NAND readback mismatch: size={rbSize}/{romData.Length} crc=0x{rbCrc:X8}/0x{hostCrc:X8}.");
+        }
+
+        progress?.Report(new FlashOperationProgress(
+            "Flash NAND",
+            95,
+            100,
+            0,
+            0,
+            0,
+            null,
+            $"Verified readback CRC32 0x{rbCrc:X8}"));
+
+        if (bootAfterFlash)
+        {
+            var (bootStatus, _, _) = SendCommand(CmdBoot, pre.Entry, hostCrc);
+            if (bootStatus != 0)
+            {
+                throw new IOException($"FLS2 BOOT rejected: status={bootStatus}.");
+            }
+        }
+
+        progress?.Report(new FlashOperationProgress(
+            "Flash NAND",
+            100,
+            100,
+            0,
+            0,
+            0,
+            null,
+            $"Verified readback CRC32 0x{rbCrc:X8}"));
+        return rbCrc;
+    }
+
+    public uint FormatFat(int timeoutMs = 60000)
+    {
+        var (status, fresult, sectors) = SendCommand(CmdFormatFat, FormatFatMagic, 0, timeoutMs);
+        if (status != 0)
+        {
+            throw new IOException($"FLS2 FORMAT_FAT failed: status={status} fresult={fresult} sectors={sectors}.");
+        }
+        return sectors;
+    }
+
+    public PrimeNandSelfTestDiag RunNandSelfTest(int timeoutMs = 15000)
+    {
+        var (status, dlen, respStep) = SendCommand(CmdNandSelfTest, timeoutMs: timeoutMs);
+        if (dlen != 48)
+        {
+            throw new IOException($"Unexpected NAND self-test diag length: {dlen} (status={status}).");
+        }
+
+        Span<byte> raw = stackalloc byte[48];
+        _usb.BulkReadExact(EpIn, raw, 5000);
+        return new PrimeNandSelfTestDiag(
+            Status: status,
+            Step: ReadU32(raw, 0),
+            RespStep: respStep,
+            LockMode: ReadU32(raw, 4),
+            NfStat: ReadU32(raw, 8),
+            NfSblk: ReadU32(raw, 12),
+            NfEblk: ReadU32(raw, 16),
+            NfCont: ReadU32(raw, 20),
+            GplDat: ReadU32(raw, 24),
+            NandStatus: ReadU32(raw, 28),
+            EccErr0: ReadU32(raw, 32),
+            NfConf: ReadU32(raw, 36),
+            BootNfCont: ReadU32(raw, 40),
+            BootNfConf: ReadU32(raw, 44));
     }
 
     public byte[] ReadVirtualNandChunk(uint offset, int length, int timeoutMs = 15000)
@@ -255,22 +403,43 @@ public sealed class PrimeFls2Client
         return done;
     }
 
-    public void Reboot()
+    public void Reboot() => SendResetCommand(CmdReboot, "REBOOT");
+
+    public void PowerOff() => SendResetCommand(CmdPowerOff, "POWEROFF");
+
+    public void RebootToBootloader() => SendResetCommand(CmdRebootBootloader, "REBOOT_BL");
+
+    private void SendResetCommand(uint cmd, string name)
     {
-        var (status, _, _) = SendCommand(CmdReboot);
-        if (status != 0)
+        Span<byte> pkt = stackalloc byte[16];
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.Slice(0, 4), Magic);
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.Slice(4, 4), cmd);
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.Slice(8, 4), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.Slice(12, 4), 0);
+
+        int written = _usb.BulkWrite(EpOut, pkt, timeoutMs: 3000);
+        if (written != 16)
         {
-            throw new IOException($"FLS2 REBOOT failed: status={status}.");
+            throw new IOException($"Short FLS2 {name} write: {written}/16.");
+        }
+
+        try
+        {
+            var (status, _, _) = ReceiveResponse(timeoutMs: 3000);
+            if (status != 0)
+            {
+                throw new IOException($"FLS2 {name} failed: status={status}.");
+            }
+        }
+        catch (IOException)
+        {
+            // Device may reset USB immediately after accepting the command.
         }
     }
 
-    public void PowerOff()
+    private sealed class SyncForwardProgress(Action<FlashOperationProgress> handler) : IProgress<FlashOperationProgress>
     {
-        var (status, _, _) = SendCommand(CmdPowerOff);
-        if (status != 0)
-        {
-            throw new IOException($"FLS2 POWEROFF failed: status={status}.");
-        }
+        public void Report(FlashOperationProgress value) => handler(value);
     }
 
     private static uint ReadU32(ReadOnlySpan<byte> buf, int offset) =>

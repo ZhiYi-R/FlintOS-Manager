@@ -41,7 +41,7 @@ public sealed class PrimeStage2FileSystem : ICalculatorFileSystem
         var info = await Task.Run(() => client.GetInfo(), ct).ConfigureAwait(false);
         if (!info.IsNandOk || !info.IsFatMounted || info.NandVirtBytes <= PrimeFls2Client.FatVirtualBase + 512)
         {
-            throw new IOException("HP Prime Stage-2 NAND/FAT16 volume is not mounted or unavailable.");
+            throw new IOException("HP Prime NAND/FAT16 volume is not mounted or unavailable.");
         }
 
         var tmpCache = new Dictionary<uint, byte[]>();
@@ -158,19 +158,19 @@ public sealed class PrimeStage2FileSystem : ICalculatorFileSystem
     }
 
     public Task UploadAsync(string localSourcePath, string targetDirectoryRelativePath, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) =>
-        throw new NotSupportedException("HP Prime Stage-2 FAT16 volume is read-only.");
+        throw new NotSupportedException("HP Prime FAT16 volume is read-only.");
 
     public Task CreateDirectoryAsync(string relativePath, CancellationToken ct = default) =>
-        throw new NotSupportedException("HP Prime Stage-2 FAT16 volume is read-only.");
+        throw new NotSupportedException("HP Prime FAT16 volume is read-only.");
 
     public Task DeleteAsync(string relativePath, bool recursive, CancellationToken ct = default) =>
-        throw new NotSupportedException("HP Prime Stage-2 FAT16 volume is read-only.");
+        throw new NotSupportedException("HP Prime FAT16 volume is read-only.");
 
     public Task RenameAsync(string relativePath, string newName, CancellationToken ct = default) =>
-        throw new NotSupportedException("HP Prime Stage-2 FAT16 volume is read-only.");
+        throw new NotSupportedException("HP Prime FAT16 volume is read-only.");
 
     public Task EjectAsync(CancellationToken ct = default) =>
-        throw new NotSupportedException("HP Prime Stage-2 FAT16 volume is read-only.");
+        throw new NotSupportedException("HP Prime FAT16 volume is read-only.");
 
     public ValueTask DisposeAsync()
     {

@@ -44,5 +44,8 @@ public interface ICalculatorBackend
     Task<ICalculatorFileSystem> OpenFileSystemAsync(DeviceDescriptor device, CancellationToken ct = default);
     Task<OperationResult> SwitchToMscAsync(DeviceDescriptor device, CancellationToken ct = default);
     Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default);
+    Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default);
+    Task<OperationResult> FormatFatAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default);
+    Task<OperationResult> RunNandSelfTestAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default);
     Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default);
 }

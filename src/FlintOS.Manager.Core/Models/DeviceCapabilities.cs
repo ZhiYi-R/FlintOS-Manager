@@ -14,4 +14,8 @@ public enum DeviceCapabilities
     SwitchToMsc = 1 << 7,
     Reboot = 1 << 8,
     DiagnosticProbe = 1 << 9,
+    RebootBootloader = 1 << 10,
+    FlashPrimeOs = 1 << 11,
+    FormatFat = 1 << 12,
+    NandSelfTest = 1 << 13,
 }

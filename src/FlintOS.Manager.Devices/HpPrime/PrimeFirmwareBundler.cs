@@ -27,12 +27,12 @@ public sealed class PrimeFirmwareBundler
         if (string.IsNullOrWhiteSpace(stage2LoaderPath) || !File.Exists(stage2LoaderPath))
         {
             return new PrimeBundleResult(false, "", "", Array.Empty<string>(),
-                $"Stage-2 PRIME_OS.ROM not found: {stage2LoaderPath}");
+                $"Bootloader PRIME_OS.ROM not found: {stage2LoaderPath}");
         }
         if (string.IsNullOrWhiteSpace(flintOsRomPath) || !File.Exists(flintOsRomPath))
         {
             return new PrimeBundleResult(false, "", "", Array.Empty<string>(),
-                $"Stage-3 FLINTOS.ROM not found: {flintOsRomPath}");
+                $"FlintOS FLINTOS.ROM not found: {flintOsRomPath}");
         }
 
         progress?.Report(new FlashOperationProgress("Validate ROMs", 0, 5, 0, 0, 0, null, "Reading inputs"));

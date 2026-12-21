@@ -24,7 +24,8 @@ public sealed record FirmwarePackageSpec(
     string? OutputDirectory = null,
     string? Stage2LoaderPath = null,
     string? OutputZipPath = null,
-    bool RestoreStockFromSource = false);
+    bool RestoreStockFromSource = false,
+    bool FlashOsToNand = false);
 
 public sealed record PrimeBundleResult(
     bool Success,

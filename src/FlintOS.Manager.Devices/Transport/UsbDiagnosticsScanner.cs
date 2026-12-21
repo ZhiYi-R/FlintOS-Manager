@@ -82,6 +82,7 @@ public sealed class UsbDiagnosticsScanner
         string usbRoot = Path.GetDirectoryName(devDir) ?? "/sys/bus/usb/devices";
         bool hasMscBot = false;
         bool hasFls2 = false;
+        bool hasFls3 = false;
         bool hasCdc = false;
 
         if (Directory.Exists(usbRoot))
@@ -98,6 +99,7 @@ public sealed class UsbDiagnosticsScanner
                 {
                     if ((cls, sub, proto) == (0x08, 0x06, 0x50)) hasMscBot = true;
                     if ((cls, sub, proto) == (0xFF, 0xF1, 0x01)) hasFls2 = true;
+                    if ((cls, sub, proto) == (0xFF, 0xF1, 0x02)) hasFls3 = true;
                     if ((cls, sub, proto) == (0x02, 0x02, 0x01)) hasCdc = true;
                 }
             }
@@ -105,11 +107,12 @@ public sealed class UsbDiagnosticsScanner
 
         if (vid == 0x03F0 && pid == 0x0441 && hasMscBot)
         {
-            return "HP Prime G1 BXCBOOT0 Recovery (MSC BOT)";
+            return "HP Prime G1 Recovery (MSC)";
         }
         if (vid == 0xCAFE && pid == 0x4003)
         {
-            if (hasFls2) return "HP Prime Rev.C FlintOS Stage-2 (FLS2)";
+            if (hasFls2) return "HP Prime Rev.C FlintOS Bootloader";
+            if (hasFls3) return "HP Prime Rev.C FlintOS";
             if (hasCdc) return "HP 39GII FlintOS / ExistOS USB CDC+MSC";
         }
         return DescribeKnownVidPid(vid, pid);

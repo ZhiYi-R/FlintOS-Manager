@@ -87,8 +87,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OverviewVm.RefreshRequested = () => RefreshDevicesAsync();
         BackupVm.RunOperation = RunTrackedOperationAsync;
         FlashVm.RunOperation = RunTrackedOperationAsync;
+        FlashVm.RefreshRequested = () => RefreshDevicesAsync();
         FilesVm.RunOperation = RunTrackedOperationAsync;
         DiagnosticsVm.RunOperation = RunTrackedOperationAsync;
+        DiagnosticsVm.RefreshRequested = () => RefreshDevicesAsync();
     }
 
     private void BuildNavItems()
@@ -120,6 +122,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OverviewVm.IsBusy = value;
         BackupVm.IsBusy = value;
         FlashVm.IsBusy = value;
+        DiagnosticsVm.IsBusy = value;
     }
 
     partial void OnSelectedDeviceChanged(DeviceDescriptor? value)
@@ -193,6 +196,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         BackupVm.RefreshLocalizedText();
         FlashVm.RefreshLocalizedText();
         FilesVm.RefreshLocalizedText();
+        DiagnosticsVm.RefreshLocalizedText();
     }
 
     [RelayCommand]

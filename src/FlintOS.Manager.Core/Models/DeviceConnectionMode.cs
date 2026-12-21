@@ -10,4 +10,5 @@ public enum DeviceConnectionMode
     PrimeRecoveryHid = 5,
     PrimeRecoveryMsc = 6,
     PrimeStage2Loader = 7,
+    PrimeStage3Os = 8,
 }

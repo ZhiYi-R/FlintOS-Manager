@@ -17,6 +17,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     public override string PageKey => "flash";
     public LocalizationService L { get; }
     public Func<string, Func<IProgress<FlashOperationProgress>, CancellationToken, Task>, Task>? RunOperation { get; set; }
+    public Func<Task>? RefreshRequested { get; set; }
 
     public ObservableCollection<string> BundleResults { get; } = new();
     public bool HasBundleResults => BundleResults.Count > 0;
@@ -29,9 +30,21 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     public bool Is39giiSelected => !IsPrimeSelected;
     public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } && !IsUnsupportedPrimeG2 && !IsBusy;
     public bool CanFlashPrimeRecovery => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc } && !IsBusy;
-    public bool CanBootPrimeRam => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader } && !IsBusy;
+    public bool IsPrimeFls2Device => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os };
+    public bool CanBootPrimeRam => IsPrimeFls2Device && !IsBusy;
+    public bool CanFlashPrimeOs => Device?.HasCapability(DeviceCapabilities.FlashPrimeOs) == true && !IsBusy;
+    public bool CanFormatPrimeFat => Device?.HasCapability(DeviceCapabilities.FormatFat) == true && !IsBusy;
 
-    private bool _pendingPrimeRestoreStock;
+    private enum PrimePendingAction
+    {
+        None = 0,
+        FlashLoader,
+        RestoreStock,
+        FlashOs,
+        FormatFat,
+    }
+
+    private PrimePendingAction _pendingPrimeAction;
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -43,6 +56,8 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         OnPropertyChanged(nameof(CanFlash39gii));
         OnPropertyChanged(nameof(CanFlashPrimeRecovery));
         OnPropertyChanged(nameof(CanBootPrimeRam));
+        OnPropertyChanged(nameof(CanFlashPrimeOs));
+        OnPropertyChanged(nameof(CanFormatPrimeFat));
     }
 
     // HP 39GII fields
@@ -107,16 +122,30 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         ConfirmPrimeActionVisible = false;
         OnPropertyChanged(nameof(CanFlash39gii));
         OnPropertyChanged(nameof(CanFlashPrimeRecovery));
+        OnPropertyChanged(nameof(IsPrimeFls2Device));
         OnPropertyChanged(nameof(CanBootPrimeRam));
+        OnPropertyChanged(nameof(CanFlashPrimeOs));
+        OnPropertyChanged(nameof(CanFormatPrimeFat));
     }
 
     public void UpdateProgress(FlashOperationProgress p)
     {
         HasProgress = true;
         ProgressPercent = p.Percentage;
-        string stage = L.IsChinese ? p.Stage.Replace("Flash ", "烧录 ", StringComparison.Ordinal) : p.Stage;
+        string stage = L.IsChinese ? LocalizeFlashStage(p.Stage) : p.Stage;
         ProgressDetail = $"{stage}  ·  {p.Message}";
     }
+
+    private static string LocalizeFlashStage(string stage) => stage switch
+    {
+        "Enter Bootloader" => "进入 Bootloader",
+        "RAM Load FLINTOS.ROM" => "加载 FLINTOS.ROM 至 RAM",
+        "RAM Boot FLINTOS.ROM" => "RAM 引导 FLINTOS.ROM",
+        "Flash NAND" => "写入 NAND",
+        "Format FAT16" => "格式化 FAT16",
+        "NAND Self-Test" => "NAND 自检",
+        _ => stage.Replace("Flash ", "烧录 ", StringComparison.Ordinal),
+    };
 
     public void RefreshLocalizedText() => SetDevice(Device);
 
@@ -226,7 +255,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     private void RequestPrimeFlashLoader()
     {
         if (!CanFlashPrimeRecovery) return;
-        _pendingPrimeRestoreStock = false;
+        _pendingPrimeAction = PrimePendingAction.FlashLoader;
         ConfirmPrimePrompt = L.ConfirmPrimeFlashPrompt;
         ConfirmPrimeActionVisible = true;
     }
@@ -235,39 +264,102 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     private void RequestPrimeRestoreStock()
     {
         if (!CanFlashPrimeRecovery) return;
-        _pendingPrimeRestoreStock = true;
+        _pendingPrimeAction = PrimePendingAction.RestoreStock;
         ConfirmPrimePrompt = L.ConfirmPrimeRestorePrompt;
         ConfirmPrimeActionVisible = true;
     }
 
     [RelayCommand]
-    private void CancelPrimeAction() => ConfirmPrimeActionVisible = false;
+    private void RequestPrimeFlashOs()
+    {
+        if (!CanFlashPrimeOs) return;
+        _pendingPrimeAction = PrimePendingAction.FlashOs;
+        ConfirmPrimePrompt = L.ConfirmPrimeFlashOsPrompt;
+        ConfirmPrimeActionVisible = true;
+    }
+
+    [RelayCommand]
+    private void RequestPrimeFormatFat()
+    {
+        if (!CanFormatPrimeFat) return;
+        _pendingPrimeAction = PrimePendingAction.FormatFat;
+        ConfirmPrimePrompt = L.ConfirmPrimeFormatFatPrompt;
+        ConfirmPrimeActionVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelPrimeAction()
+    {
+        _pendingPrimeAction = PrimePendingAction.None;
+        ConfirmPrimeActionVisible = false;
+    }
 
     [RelayCommand]
     private async Task ConfirmPrimeActionAsync()
     {
+        var action = _pendingPrimeAction;
+        _pendingPrimeAction = PrimePendingAction.None;
         ConfirmPrimeActionVisible = false;
-        if (Device is null || RunOperation is null) return;
+        if (action == PrimePendingAction.None || Device is null || RunOperation is null) return;
         var backend = _deviceManager.GetBackend(Device);
         if (backend is null) return;
 
-        var spec = new FirmwarePackageSpec(
-            CalculatorModel.HpPrimeRevC,
-            Array.Empty<FirmwareImageItem>(),
-            BootLoaderToRamFirst: false,
-            RebootAfterFlash: PrimeRebootAfterFlash,
-            StockFirmwareDirectory: _pendingPrimeRestoreStock ? PrimeStockDir : null,
-            Stage2LoaderPath: _pendingPrimeRestoreStock ? null : PrimeLoaderPath,
-            RestoreStockFromSource: _pendingPrimeRestoreStock);
-
         HasProgress = true;
         ProgressPercent = 0;
-        string opName = _pendingPrimeRestoreStock ? L.RestoreStock : L.FlashLoader;
-        await RunOperation(opName, async (progress, ct) =>
+
+        switch (action)
         {
-            var res = await backend.FlashFirmwareAsync(Device, spec, progress, ct).ConfigureAwait(true);
-            if (!res.Success) throw new IOException(res.Message);
-        }).ConfigureAwait(true);
+            case PrimePendingAction.FormatFat:
+                await RunOperation(L.FormatFat, async (progress, ct) =>
+                {
+                    var res = await backend.FormatFatAsync(Device, progress, ct).ConfigureAwait(true);
+                    if (!res.Success) throw new IOException(res.Message);
+                    if (RefreshRequested is not null) await RefreshRequested().ConfigureAwait(true);
+                }).ConfigureAwait(true);
+                break;
+
+            case PrimePendingAction.FlashOs:
+            {
+                var spec = new FirmwarePackageSpec(
+                    CalculatorModel.HpPrimeRevC,
+                    Array.Empty<FirmwareImageItem>(),
+                    BootLoaderToRamFirst: false,
+                    RebootAfterFlash: PrimeRebootAfterFlash,
+                    CustomPayloadPath: PrimeCustomPayloadPath,
+                    FlashOsToNand: true);
+                await RunOperation(L.FlashOs, async (progress, ct) =>
+                {
+                    var res = await backend.FlashFirmwareAsync(Device, spec, progress, ct).ConfigureAwait(true);
+                    if (!res.Success) throw new IOException(res.Message);
+                    if (PrimeRebootAfterFlash) await Task.Delay(800, ct).ConfigureAwait(true);
+                    if (RefreshRequested is not null) await RefreshRequested().ConfigureAwait(true);
+                }).ConfigureAwait(true);
+                break;
+            }
+
+            case PrimePendingAction.FlashLoader:
+            case PrimePendingAction.RestoreStock:
+            {
+                bool restoreStock = action == PrimePendingAction.RestoreStock;
+                var spec = new FirmwarePackageSpec(
+                    CalculatorModel.HpPrimeRevC,
+                    Array.Empty<FirmwareImageItem>(),
+                    BootLoaderToRamFirst: false,
+                    RebootAfterFlash: PrimeRebootAfterFlash,
+                    StockFirmwareDirectory: restoreStock ? PrimeStockDir : null,
+                    Stage2LoaderPath: restoreStock ? null : PrimeLoaderPath,
+                    RestoreStockFromSource: restoreStock);
+                string opName = restoreStock ? L.RestoreStock : L.FlashLoader;
+                await RunOperation(opName, async (progress, ct) =>
+                {
+                    var res = await backend.FlashFirmwareAsync(Device, spec, progress, ct).ConfigureAwait(true);
+                    if (!res.Success) throw new IOException(res.Message);
+                    if (PrimeRebootAfterFlash) await Task.Delay(800, ct).ConfigureAwait(true);
+                    if (RefreshRequested is not null) await RefreshRequested().ConfigureAwait(true);
+                }).ConfigureAwait(true);
+                break;
+            }
+        }
     }
 
     [RelayCommand]

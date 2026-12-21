@@ -56,16 +56,16 @@ public static class PrimePreamble
         {
             if (loadAddr != DramBase)
             {
-                throw new InvalidDataException($"Stage-3 load_addr=0x{loadAddr:X8}, expected 0x{DramBase:X8}.");
+                throw new InvalidDataException($"FlintOS load_addr=0x{loadAddr:X8}, expected 0x{DramBase:X8}.");
             }
             if ((ulong)loadAddr + (ulong)data.Length > Stage2Base)
             {
                 throw new InvalidDataException(
-                    $"Stage-3 image overlaps Stage-2 loader: end=0x{(ulong)loadAddr + (ulong)data.Length:X8} > 0x{Stage2Base:X8}.");
+                    $"FlintOS image overlaps Bootloader: end=0x{(ulong)loadAddr + (ulong)data.Length:X8} > 0x{Stage2Base:X8}.");
             }
             if (copySize != (uint)data.Length)
             {
-                throw new InvalidDataException($"Stage-3 size mismatch: preamble=0x{copySize:X} file=0x{data.Length:X}.");
+                throw new InvalidDataException($"FlintOS size mismatch: preamble=0x{copySize:X} file=0x{data.Length:X}.");
             }
         }
         else
@@ -80,7 +80,7 @@ public static class PrimePreamble
             }
             if (!allowStage2 && loadAddr >= Stage2Base)
             {
-                throw new InvalidDataException($"Unexpected Stage-2 load_addr=0x{loadAddr:X8}.");
+                throw new InvalidDataException($"Unexpected Bootloader load_addr=0x{loadAddr:X8}.");
             }
         }
 

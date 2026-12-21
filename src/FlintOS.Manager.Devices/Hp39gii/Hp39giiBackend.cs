@@ -451,6 +451,15 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         return OperationResult.Ok("Sent REBOOT command to HP 39GII.");
     }
 
+    public Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default) =>
+        Task.FromResult(OperationResult.Fail("Reboot to Bootloader is only supported on HP Prime Rev.C."));
+
+    public Task<OperationResult> FormatFatAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) =>
+        Task.FromResult(OperationResult.Fail("FAT16 format command is only supported on HP Prime Rev.C."));
+
+    public Task<OperationResult> RunNandSelfTestAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) =>
+        Task.FromResult(OperationResult.Fail("NAND self-test command is only supported on HP Prime Rev.C."));
+
     public async Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
         if (device.Mode == DeviceConnectionMode.BootRomHid)

@@ -106,6 +106,7 @@ public sealed partial class LocalizationService : ObservableObject
 
     // Overview
     public string EnterMsc => T("进入 MSC", "Enter MSC");
+    public string EnterBootloader => T("进入 BL", "Enter BL");
     public string Reboot => T("重启", "Reboot");
     public string Model => T("型号", "Model");
     public string Mode => T("模式", "Mode");
@@ -116,7 +117,7 @@ public sealed partial class LocalizationService : ObservableObject
     public string ColStartPage => T("起始页", "Start Page");
     public string ColSize => T("容量", "Size");
     public string ColAccess => T("属性", "Access");
-    public string OfflineHints => "39GII: ON+C / ON+F5   ·   Prime: Symb+Reset / Stage-2";
+    public string OfflineHints => "39GII: ON+C / ON+F5   ·   Prime: FlintOS / Bootloader / Symb+Reset";
 
     // Backup
     public string StartBackup => T("开始备份", "Start Backup");
@@ -149,10 +150,15 @@ public sealed partial class LocalizationService : ObservableObject
     public string Folder => T("目录", "Dir");
     public string CreateZip => T("输出 ZIP", "Create ZIP");
     public string FlashLoader => T("刷入 Loader", "Flash Loader");
+    public string FlashOs => T("刷入系统", "Flash OS");
+    public string FormatFat => T("格式化 FAT16", "Format FAT16");
+    public string NandSelfTest => T("NAND 自检", "NAND Self-Test");
     public string RestoreStock => T("恢复官方 OS", "Restore Stock");
     public string BootRam => T("RAM 启动", "RAM Boot");
     public string ConfirmPrimeFlashPrompt => T("确认将 PRIME_OS.ROM 写入 1 MiB 槽位？", "Write PRIME_OS.ROM to the 1 MiB slot?");
     public string ConfirmPrimeRestorePrompt => T("确认从官方固件恢复 PRIME_OS.ROM？", "Restore stock PRIME_OS.ROM from source?");
+    public string ConfirmPrimeFlashOsPrompt => T("确认将 FLINTOS.ROM 写入 NAND FAT16？", "Write FLINTOS.ROM to NAND FAT16?");
+    public string ConfirmPrimeFormatFatPrompt => T("确认格式化 FAT16 分区？（清空现有文件）", "Format FAT16 volume? (Erases existing files)");
     public string ReadOnlyBadge => T("只读", "RO");
 
     // Files

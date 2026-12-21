@@ -3,19 +3,21 @@
              xmlns:vm="using:FlintOS.Manager.App.ViewModels"
              x:Class="FlintOS.Manager.App.Views.FirmwareFlashView"
              x:DataType="vm:FirmwareFlashViewModel">
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-    <StackPanel Spacing="16">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock Classes="PageTitle" Text="{Binding L.NavFlash}" VerticalAlignment="Center" />
-        <Border Grid.Column="1" Classes="Segmented">
-          <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Content="HP 39GII" Command="{Binding Select39giiCommand}" Classes="SegActive" IsVisible="{Binding Is39giiSelected}" />
-            <Button Content="HP 39GII" Command="{Binding Select39giiCommand}" Classes="SegInactive" IsVisible="{Binding IsPrimeSelected}" />
-            <Button Content="HP Prime Rev.C" Command="{Binding SelectPrimeCommand}" Classes="SegActive" IsVisible="{Binding IsPrimeSelected}" />
-            <Button Content="HP Prime Rev.C" Command="{Binding SelectPrimeCommand}" Classes="SegInactive" IsVisible="{Binding Is39giiSelected}" />
-          </StackPanel>
-        </Border>
-      </Grid>
+  <Grid RowDefinitions="Auto,*" RowSpacing="16">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,12,0">
+      <TextBlock Classes="PageTitle" Text="{Binding L.NavFlash}" VerticalAlignment="Center" />
+      <Border Grid.Column="1" Classes="Segmented">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Content="HP 39GII" Command="{Binding Select39giiCommand}" Classes="SegActive" IsVisible="{Binding Is39giiSelected}" />
+          <Button Content="HP 39GII" Command="{Binding Select39giiCommand}" Classes="SegInactive" IsVisible="{Binding IsPrimeSelected}" />
+          <Button Content="HP Prime Rev.C" Command="{Binding SelectPrimeCommand}" Classes="SegActive" IsVisible="{Binding IsPrimeSelected}" />
+          <Button Content="HP Prime Rev.C" Command="{Binding SelectPrimeCommand}" Classes="SegInactive" IsVisible="{Binding Is39giiSelected}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="16" Margin="0,0,12,0">
 
       <Border Classes="BannerWarn" IsVisible="{Binding IsUnsupportedPrimeG2}">
         <TextBlock Text="{Binding L.PrimeG2Warning}" FontSize="13" FontWeight="Medium" />
@@ -64,21 +66,28 @@
         </StackPanel>
       </Border>
 
-      <!-- HP Prime Rev.C: Recovery Flash & Stage-2 RAM Boot -->
+      <!-- HP Prime Rev.C: Recovery Flash & Bootloader RAM Boot -->
       <StackPanel Spacing="16" IsVisible="{Binding IsPrimeSelected}">
         <Border Classes="Card">
           <StackPanel Spacing="14">
             <Grid ColumnDefinitions="120,*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="10">
               <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="PRIME_OS.ROM" />
-              <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeLoaderPath}" ToolTip.Tip="{Binding PrimeLoaderPath}" Watermark="Stage-2 (≤ 1 MiB)" MinWidth="0" />
+              <TextBox Grid.Row="0" Grid.Column="1" Classes="Mono" Text="{Binding PrimeLoaderPath}" ToolTip.Tip="{Binding PrimeLoaderPath}" Watermark="Bootloader (≤ 1 MiB)" MinWidth="0" />
               <Button Grid.Row="0" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimeLoaderCommand}" MinWidth="68" />
 
               <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="FLINTOS.ROM" />
-              <TextBox Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding PrimeCustomPayloadPath}" ToolTip.Tip="{Binding PrimeCustomPayloadPath}" Watermark="Stage-3 (.rom)" MinWidth="0" />
+              <TextBox Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding PrimeCustomPayloadPath}" ToolTip.Tip="{Binding PrimeCustomPayloadPath}" Watermark="FlintOS (.rom)" MinWidth="0" />
               <Button Grid.Row="1" Grid.Column="2" Content="{Binding L.Select}" Command="{Binding BrowsePrimePayloadCommand}" MinWidth="68" />
             </Grid>
 
-            <CheckBox Content="{Binding L.RebootAfterFlash}" IsChecked="{Binding PrimeRebootAfterFlash}" />
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <CheckBox Grid.Column="0" Content="{Binding L.RebootAfterFlash}" IsChecked="{Binding PrimeRebootAfterFlash}" VerticalAlignment="Center" />
+              <Button Grid.Column="2"
+                      Content="{Binding L.FormatFat}"
+                      Command="{Binding RequestPrimeFormatFatCommand}"
+                      IsEnabled="{Binding CanFormatPrimeFat}"
+                      Theme="{DynamicResource OutlineButton}" />
+            </Grid>
 
             <Border Classes="BannerWarn" IsVisible="{Binding ConfirmPrimeActionVisible}">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
@@ -100,6 +109,10 @@
                         Command="{Binding BootPrimeRamCommand}"
                         IsEnabled="{Binding CanBootPrimeRam}"
                         Theme="{DynamicResource OutlineButton}" />
+                <Button Content="{Binding L.FlashOs}"
+                        Command="{Binding RequestPrimeFlashOsCommand}"
+                        IsEnabled="{Binding CanFlashPrimeOs}"
+                        Classes="PrimaryAction" />
                 <Button Content="{Binding L.RestoreStock}"
                         Command="{Binding RequestPrimeRestoreStockCommand}"
                         IsEnabled="{Binding CanFlashPrimeRecovery}"
@@ -150,6 +163,7 @@
           </StackPanel>
         </Border>
       </StackPanel>
-    </StackPanel>
-  </ScrollViewer>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

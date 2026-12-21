@@ -33,16 +33,17 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
     public static FlashGeometry CreateGeometry(uint blocks)
     {
-        uint totalBlocks = Math.Max(41U, blocks);
+        uint totalBlocks = Math.Max(42U, blocks);
         return new FlashGeometry(
             Blocks: totalBlocks,
             PagesPerBlock: 64,
             PageSizeBytes: 2048,
             Partitions:
             [
-                new("PRIME_OS.ROM", 0, 8, 64, 2048, IsProtected: false, "1 MiB OS slot (Stage-2 Loader / stock OS)"),
+                new("PRIME_OS.ROM", 0, 8, 64, 2048, IsProtected: false, "1 MiB OS slot (Bootloader / stock OS)"),
                 new("PRIME_MASTER.DAT", 8, 32, 64, 2048, IsProtected: true, "Stock master system image"),
-                new("PRIME_APP / FAT16", 40, totalBlocks - 40, 64, 2048, IsProtected: true, "FAT16 volume starting at 0x00502000 (RO in Stage-2)"),
+                new("FAT16 (FLINTOS.ROM)", 40, totalBlocks - 41, 64, 2048, IsProtected: false, "FAT16 volume starting at 0x00502000"),
+                new("Tail Reserved", totalBlocks - 1, 1, 64, 2048, IsProtected: true, "Reserved factory tail block"),
             ]);
     }
 
@@ -53,28 +54,52 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
     {
         var list = new List<DeviceDescriptor>();
 
-        foreach (var u in _usbBulk.Enumerate(
-            PrimeFls2Client.Stage2Vid,
-            PrimeFls2Client.Stage2Pid,
-            (PrimeFls2Client.Stage2Class, PrimeFls2Client.Stage2SubClass, PrimeFls2Client.Stage2Proto)))
+        foreach (var u in EnumerateStage2())
         {
             list.Add(new DeviceDescriptor(
                 Id: $"hpprime-stage2:{u.DeviceNodePath}",
                 Model: CalculatorModel.HpPrimeRevC,
                 Mode: DeviceConnectionMode.PrimeStage2Loader,
-                DisplayName: "HP Prime Rev.C (Stage-2 FLS2)",
+                DisplayName: "HP Prime Rev.C (Bootloader)",
                 VendorId: u.VendorId,
                 ProductId: u.ProductId,
                 TransportPath: u.DeviceNodePath,
                 MountPoint: null,
                 SerialNumber: string.IsNullOrWhiteSpace(u.SerialNumber) ? null : u.SerialNumber,
                 Capabilities: DeviceCapabilities.BootRamLoader |
+                              DeviceCapabilities.FlashPrimeOs |
+                              DeviceCapabilities.FormatFat |
+                              DeviceCapabilities.NandSelfTest |
                               DeviceCapabilities.BackupRawFlash |
                               DeviceCapabilities.BundleFirmware |
                               DeviceCapabilities.ManageFiles |
                               DeviceCapabilities.Reboot |
                               DeviceCapabilities.DiagnosticProbe,
-                Notes: "FlintOS Stage-2 Loader (FF/F1/01). RAM-boot FLINTOS.ROM, RO virtual NAND dump, and RO FAT16 browse."));
+                Notes: "FlintOS Bootloader. RAM-boot or flash FLINTOS.ROM, format FAT16, NAND self-test, virtual NAND dump, and RO FAT16 browse."));
+        }
+
+        foreach (var u in EnumerateStage3())
+        {
+            list.Add(new DeviceDescriptor(
+                Id: $"hpprime-stage3:{u.DeviceNodePath}",
+                Model: CalculatorModel.HpPrimeRevC,
+                Mode: DeviceConnectionMode.PrimeStage3Os,
+                DisplayName: "HP Prime Rev.C (FlintOS)",
+                VendorId: u.VendorId,
+                ProductId: u.ProductId,
+                TransportPath: u.DeviceNodePath,
+                MountPoint: null,
+                SerialNumber: string.IsNullOrWhiteSpace(u.SerialNumber) ? null : u.SerialNumber,
+                Capabilities: DeviceCapabilities.BootRamLoader |
+                              DeviceCapabilities.FlashPrimeOs |
+                              DeviceCapabilities.FormatFat |
+                              DeviceCapabilities.NandSelfTest |
+                              DeviceCapabilities.BackupRawFlash |
+                              DeviceCapabilities.BundleFirmware |
+                              DeviceCapabilities.Reboot |
+                              DeviceCapabilities.RebootBootloader |
+                              DeviceCapabilities.DiagnosticProbe,
+                Notes: "FlintOS OS. Probe status, reboot to Bootloader, flash FLINTOS.ROM, format FAT16, or run NAND self-test."));
         }
 
         foreach (var u in _usbBulk.Enumerate(
@@ -86,7 +111,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                 Id: $"hpprime-rec:{u.DeviceNodePath}",
                 Model: CalculatorModel.HpPrimeRevC,
                 Mode: DeviceConnectionMode.PrimeRecoveryMsc,
-                DisplayName: "HP Prime Rev.C (BXCBOOT0 Recovery)",
+                DisplayName: "HP Prime Rev.C (Recovery)",
                 VendorId: u.VendorId,
                 ProductId: u.ProductId,
                 TransportPath: u.DeviceNodePath,
@@ -96,7 +121,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                               DeviceCapabilities.BundleFirmware |
                               DeviceCapabilities.Reboot |
                               DeviceCapabilities.DiagnosticProbe,
-                Notes: "BXCBOOT0 USB MSC recovery (Symb+Reset). Safe 1 MiB PRIME_OS.ROM write and stock restore."));
+                Notes: "USB MSC recovery (Symb+Reset). Safe 1 MiB PRIME_OS.ROM write and stock restore."));
         }
 
         foreach (var h in _hid.Enumerate(PrimeHidProtocol.VendorIdHp))
@@ -143,12 +168,12 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
     public async Task<FlashGeometry> QueryGeometryAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
-        if (device.Mode != DeviceConnectionMode.PrimeStage2Loader)
+        if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
         {
             return DefaultGeometry;
         }
 
-        var usbDev = FindStage2Device(device);
+        var usbDev = FindFls2Device(device);
         if (usbDev is null)
         {
             return DefaultGeometry;
@@ -170,30 +195,22 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default)
     {
-        if (device.Mode != DeviceConnectionMode.PrimeStage2Loader)
+        if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
         {
-            return OperationResult.Fail("RAM boot requires HP Prime Rev.C in Stage-2 FLS2 mode (CAFE:4003 FF/F1/01).");
+            return OperationResult.Fail("RAM boot requires HP Prime Rev.C in Bootloader or FlintOS mode.");
         }
         if (string.IsNullOrWhiteSpace(loaderPath) || !File.Exists(loaderPath))
         {
             return OperationResult.Fail($"FLINTOS.ROM not found: {loaderPath}");
         }
 
-        var usbDev = FindStage2Device(device);
-        if (usbDev is null)
-        {
-            return OperationResult.Fail("HP Prime Stage-2 device is no longer connected.");
-        }
-
         byte[] romData = await File.ReadAllBytesAsync(loaderPath, ct).ConfigureAwait(false);
+        PrimePreamble.ParseAndValidate(romData, allowStage2: false, requireStage3: true);
         uint crc32 = ChecksumUtils.ComputeCrc32(romData);
-        _log.Info("HPPrime", $"RAM-booting {Path.GetFileName(loaderPath)} ({romData.Length} B, crc32=0x{crc32:X8})...");
 
-        await Task.Run(() =>
-        {
-            using var stream = _usbBulk.Open(usbDev, detachKernelDriver: false);
-            new PrimeFls2Client(stream).RamBootOs(romData, progress, ct);
-        }, ct).ConfigureAwait(false);
+        using var stream = await EnsureStage2StreamAsync(device, progress, ct).ConfigureAwait(false);
+        _log.Info("HPPrime", $"RAM-booting {Path.GetFileName(loaderPath)} ({romData.Length} B, crc32=0x{crc32:X8})...");
+        await Task.Run(() => new PrimeFls2Client(stream).RamBootOs(romData, progress, ct), ct).ConfigureAwait(false);
 
         _log.Info("HPPrime", $"RAM boot accepted ({romData.Length} B, crc32=0x{crc32:X8}).");
         return OperationResult.Ok($"Booted {Path.GetFileName(loaderPath)} in DDR RAM (CRC32 0x{crc32:X8}).");
@@ -208,27 +225,20 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default)
     {
-        if (device.Mode != DeviceConnectionMode.PrimeStage2Loader)
+        if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
         {
             return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
-                "Virtual NAND dump requires HP Prime Rev.C in Stage-2 FLS2 mode.");
-        }
-
-        var usbDev = FindStage2Device(device);
-        if (usbDev is null)
-        {
-            return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
-                "HP Prime Stage-2 device is no longer connected.");
+                "Virtual NAND dump requires HP Prime Rev.C in Bootloader or FlintOS mode.");
         }
 
         Directory.CreateDirectory(outputDirectory);
-        using var stream = _usbBulk.Open(usbDev, detachKernelDriver: false);
+        using var stream = await EnsureStage2StreamAsync(device, progress, ct).ConfigureAwait(false);
         var client = new PrimeFls2Client(stream);
         var info = await Task.Run(() => client.GetInfo(), ct).ConfigureAwait(false);
         if (!info.IsNandOk || info.NandVirtBytes < PrimeFls2Client.BlockSizeBytes)
         {
             return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
-                "Stage-2 reported NAND BFX is not ready.");
+                "Bootloader reported NAND BFX is not ready.");
         }
 
         uint totalBlocks = info.NandVirtBytes / PrimeFls2Client.BlockSizeBytes;
@@ -274,7 +284,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             StartBlock: sBlock,
             BlockCount: bCount,
             BadEccPages: Array.Empty<uint>(),
-            Notes: "Read-only virtual NAND dump via FlintOS Stage-2 FLS2 (per-128 KiB CRC32 verified).");
+            Notes: "Read-only virtual NAND dump via FlintOS Bootloader (per-128 KiB CRC32 verified).");
 
         string manifestPath = await _archives.WriteManifestAsync(imagePath, manifest, ct).ConfigureAwait(false);
         _log.Info("HPPrime", $"Virtual NAND dump saved ({written / (1024 * 1024.0):F2} MiB, SHA-256={sha256[..12]}...).");
@@ -355,15 +365,53 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         {
             return OperationResult.Fail("Refusing G1 firmware flash on HP Prime G2 (03F0:2441).");
         }
+
+        if (spec.FlashOsToNand)
+        {
+            if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
+            {
+                return OperationResult.Fail("Flashing FLINTOS.ROM to NAND requires HP Prime Rev.C in Bootloader or FlintOS mode.");
+            }
+            string? osPath = spec.CustomPayloadPath;
+            if (string.IsNullOrWhiteSpace(osPath) || !File.Exists(osPath))
+            {
+                return OperationResult.Fail($"FLINTOS.ROM file not found: {osPath}");
+            }
+
+            byte[] osData = await File.ReadAllBytesAsync(osPath, ct).ConfigureAwait(false);
+            PrimePreamble.ParseAndValidate(osData, allowStage2: false, requireStage3: true);
+
+            using var s2Stream = await EnsureStage2StreamAsync(device, progress, ct).ConfigureAwait(false);
+            var cli = new PrimeFls2Client(s2Stream);
+            var info = await Task.Run(() => cli.GetInfo(), ct).ConfigureAwait(false);
+            if (!info.IsNandWritable)
+            {
+                return OperationResult.Fail("Bootloader NAND is read-only; flash an RW PRIME_OS.ROM first.");
+            }
+            if (!info.IsFatMounted)
+            {
+                return OperationResult.Fail("FAT16 volume is not mounted; run Format FAT16 first.");
+            }
+
+            _log.Info("HPPrime", $"Flashing 0:/FLINTOS.ROM from {osPath} ({osData.Length} B)...");
+            uint rbCrc = await Task.Run(
+                () => cli.FlashOsToNand(osData, spec.RebootAfterFlash, progress, ct),
+                ct).ConfigureAwait(false);
+
+            string okMsg = $"Flashed 0:/FLINTOS.ROM and verified readback CRC32 0x{rbCrc:X8}.";
+            _log.Info("HPPrime", okMsg);
+            return OperationResult.Ok(okMsg);
+        }
+
         if (device.Mode != DeviceConnectionMode.PrimeRecoveryMsc)
         {
-            return OperationResult.Fail("Direct PRIME_OS.ROM flashing requires BXCBOOT0 Recovery Mode (03F0:0441 MSC; hold Symb + Reset).");
+            return OperationResult.Fail("Direct PRIME_OS.ROM flashing requires Recovery Mode (03F0:0441 MSC; hold Symb + Reset).");
         }
 
         var usbDev = FindRecoveryDevice(device);
         if (usbDev is null)
         {
-            return OperationResult.Fail("HP Prime BXCBOOT0 recovery device is no longer connected.");
+            return OperationResult.Fail("HP Prime recovery device is no longer connected.");
         }
 
         byte[] romData;
@@ -437,10 +485,10 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
     {
         if (device.Mode != DeviceConnectionMode.PrimeStage2Loader)
         {
-            throw new NotSupportedException("File browsing requires HP Prime Rev.C in Stage-2 FLS2 mode.");
+            throw new NotSupportedException("File browsing requires HP Prime Rev.C in Bootloader mode.");
         }
         var usbDev = FindStage2Device(device)
-            ?? throw new IOException("HP Prime Stage-2 device is no longer connected.");
+            ?? throw new IOException("HP Prime Bootloader device is no longer connected.");
         var stream = _usbBulk.Open(usbDev, detachKernelDriver: false);
         try
         {
@@ -458,17 +506,20 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
     public async Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
-        if (device.Mode == DeviceConnectionMode.PrimeStage2Loader)
+        if (device.Mode is DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os)
         {
-            var usbDev = FindStage2Device(device);
-            if (usbDev is null) return OperationResult.Fail("HP Prime Stage-2 device is no longer connected.");
+            var usbDev = FindFls2Device(device);
+            if (usbDev is null) return OperationResult.Fail("HP Prime device is no longer connected.");
             await Task.Run(() =>
             {
                 using var stream = _usbBulk.Open(usbDev, detachKernelDriver: false);
                 new PrimeFls2Client(stream).Reboot();
             }, ct).ConfigureAwait(false);
-            _log.Info("HPPrime", "Sent FLS2 REBOOT command.");
-            return OperationResult.Ok("Sent REBOOT command to HP Prime Stage-2 Loader.");
+            _log.Info("HPPrime", "Sent REBOOT command.");
+            return OperationResult.Ok(
+                device.Mode == DeviceConnectionMode.PrimeStage3Os
+                    ? "Sent REBOOT command to HP Prime FlintOS."
+                    : "Sent REBOOT command to HP Prime Bootloader.");
         }
 
         if (device.Mode == DeviceConnectionMode.PrimeRecoveryMsc)
@@ -487,12 +538,85 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         return OperationResult.Fail("Remote reboot command is not implemented for HP Prime stock HID mode.");
     }
 
-    public async Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default)
+    public async Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
         if (device.Mode == DeviceConnectionMode.PrimeStage2Loader)
         {
-            var usbDev = FindStage2Device(device);
-            if (usbDev is null) return OperationResult.Fail("HP Prime Stage-2 device is no longer connected.");
+            return OperationResult.Ok("Bootloader is already active.");
+        }
+        if (device.Mode != DeviceConnectionMode.PrimeStage3Os)
+        {
+            return OperationResult.Fail("Reboot to Bootloader requires HP Prime Rev.C in FlintOS mode.");
+        }
+
+        using var stream = await EnsureStage2StreamAsync(device, null, ct).ConfigureAwait(false);
+        return OperationResult.Ok("HP Prime Rev.C entered Bootloader.");
+    }
+
+    public async Task<OperationResult> FormatFatAsync(
+        DeviceDescriptor device,
+        IProgress<FlashOperationProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
+        {
+            return OperationResult.Fail("Format FAT16 requires HP Prime Rev.C in Bootloader or FlintOS mode.");
+        }
+
+        using var stream = await EnsureStage2StreamAsync(device, progress, ct).ConfigureAwait(false);
+        var cli = new PrimeFls2Client(stream);
+        var info = await Task.Run(() => cli.GetInfo(), ct).ConfigureAwait(false);
+        if (!info.IsNandWritable)
+        {
+            return OperationResult.Fail("Bootloader NAND is read-only; flash an RW PRIME_OS.ROM first.");
+        }
+
+        progress?.Report(new FlashOperationProgress("Format FAT16", 20, 100, 0, 0, 0, null, "Formatting FAT16 volume..."));
+        _log.Info("HPPrime", "Formatting HP Prime FAT16 volume...");
+        uint sectors = await Task.Run(() => cli.FormatFat(timeoutMs: 60000), ct).ConfigureAwait(false);
+        double mib = (sectors * 512.0) / (1024.0 * 1024.0);
+        string msg = $"FAT16 formatted OK: {sectors} sectors ({mib:F1} MiB).";
+        _log.Info("HPPrime", msg);
+        progress?.Report(new FlashOperationProgress("Format FAT16", 100, 100, 0, 0, 0, null, msg));
+        return OperationResult.Ok(msg);
+    }
+
+    public async Task<OperationResult> RunNandSelfTestAsync(
+        DeviceDescriptor device,
+        IProgress<FlashOperationProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
+        {
+            return OperationResult.Fail("NAND self-test requires HP Prime Rev.C in Bootloader or FlintOS mode.");
+        }
+
+        using var stream = await EnsureStage2StreamAsync(device, progress, ct).ConfigureAwait(false);
+        var cli = new PrimeFls2Client(stream);
+        progress?.Report(new FlashOperationProgress("NAND Self-Test", 50, 100, 0, 0, 0, null, "Running tail-block ECC self-test..."));
+        var diag = await Task.Run(() => cli.RunNandSelfTest(timeoutMs: 15000), ct).ConfigureAwait(false);
+
+        string summary = diag.Passed
+            ? $"NAND self-test PASS (LockMode={diag.LockMode}, NAND_ST=0x{diag.NandStatus:X2})"
+            : $"NAND self-test FAIL at step 0x{diag.Step:X} (LockMode={diag.LockMode}, NAND_ST=0x{diag.NandStatus:X2})";
+        string detail =
+            $"Status     : {(diag.Passed ? "PASS" : "FAIL")} (st={diag.Status}, step=0x{diag.Step:X}, resp_step=0x{diag.RespStep:X}, LockMode={diag.LockMode})\n" +
+            $"NFSTAT     : 0x{diag.NfStat:X8}  NAND_ST=0x{diag.NandStatus:X2}  ECCERR0=0x{diag.EccErr0:X8}\n" +
+            $"Lock       : NFSBLK=0x{diag.NfSblk:X8}  NFEBLK=0x{diag.NfEblk:X8}  NFCONT=0x{diag.NfCont:X8}  GPLDAT=0x{diag.GplDat:X8}\n" +
+            $"Config     : NFCONF=0x{diag.NfConf:X8}  BootNFCONT=0x{diag.BootNfCont:X8}  BootNFCONF=0x{diag.BootNfConf:X8}";
+
+        progress?.Report(new FlashOperationProgress("NAND Self-Test", 100, 100, 0, 0, 0, null, summary));
+        if (diag.Passed) _log.Info("HPPrime", summary);
+        else _log.Error("HPPrime", summary);
+        return diag.Passed ? OperationResult.Ok(summary, detail) : OperationResult.Fail(summary, detail);
+    }
+
+    public async Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        if (device.Mode is DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os)
+        {
+            var usbDev = FindFls2Device(device);
+            if (usbDev is null) return OperationResult.Fail("HP Prime device is no longer connected.");
             var info = await Task.Run(() =>
             {
                 using var stream = _usbBulk.Open(usbDev, detachKernelDriver: false);
@@ -501,11 +625,15 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
                 return cli.GetInfo();
             }, ct).ConfigureAwait(false);
 
-            string summary = $"FLS2 {info.VersionText} | {(info.IsHighSpeed ? "HS" : "FS")} | {info.ArmMhz}/{info.HclkMhz}/{info.PclkMhz} MHz | BAT {info.BatteryMv} mV";
+            string modeName = (device.Mode == DeviceConnectionMode.PrimeStage3Os || info.IsStage3Os)
+                ? "FlintOS"
+                : "Bootloader";
+            string rw = info.IsNandWritable ? "RW" : "RO";
+            string summary = $"{modeName} | FLS2 {info.VersionText} | {(info.IsHighSpeed ? "HS" : "FS")} | {info.ArmMhz}/{info.HclkMhz}/{info.PclkMhz} MHz | BAT {info.BatteryMv} mV";
             string detail =
-                $"RAM map  : OS 0x{info.DramBase:X8}..0x{info.DramLimit - 1:X8}, Stage-2 @ 0x{info.LoaderBase:X8}\n" +
-                $"NAND BFX : {(info.IsNandOk ? "OK" : "ERR")} ({info.NandVirtBytes / (1024 * 1024)} MiB virtual, RO)\n" +
-                $"FAT16    : {(info.IsFatMounted ? "Mounted (RO)" : "Not mounted")} ({info.FatSectors} sectors)\n" +
+                $"RAM map  : OS 0x{info.DramBase:X8}..0x{info.DramLimit - 1:X8}, Loader @ 0x{info.LoaderBase:X8}\n" +
+                $"NAND BFX : {(info.IsNandOk ? "OK" : "ERR")} ({info.NandVirtBytes / (1024 * 1024)} MiB virtual, {rw})\n" +
+                $"FAT16    : {(info.IsFatMounted ? $"Mounted ({rw})" : "Not mounted")} ({info.FatSectors} sectors)\n" +
                 $"Files    : FLINTOS.ROM={info.FlintOsSize} B  STOCK_OS.ROM={info.StockOsSize} B" +
                 (info.LastLoadSize > 0 ? $"\nLast RAM : 0x{info.LastLoadAddr:X8} size={info.LastLoadSize} B crc32=0x{info.LastLoadCrc32:X8}" : string.Empty);
 
@@ -555,12 +683,97 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         return OperationResult.Ok(hidSummary, hidDetail);
     }
 
-    private UsbBulkDeviceDescriptor? FindStage2Device(DeviceDescriptor device) =>
+    private async Task<IUsbBulkStream> EnsureStage2StreamAsync(
+        DeviceDescriptor device,
+        IProgress<FlashOperationProgress>? progress,
+        CancellationToken ct)
+    {
+        if (device.Mode == DeviceConnectionMode.PrimeStage2Loader)
+        {
+            var s2 = FindStage2Device(device)
+                ?? throw new IOException("HP Prime Bootloader device is no longer connected.");
+            return _usbBulk.Open(s2, detachKernelDriver: false);
+        }
+
+        var existing = EnumerateStage2().FirstOrDefault();
+        if (existing is not null)
+        {
+            return _usbBulk.Open(existing, detachKernelDriver: false);
+        }
+
+        var osDev = FindStage3Device(device)
+            ?? throw new IOException("HP Prime FlintOS device is no longer connected.");
+        progress?.Report(new FlashOperationProgress(
+            "Enter Bootloader",
+            0,
+            100,
+            0,
+            0,
+            0,
+            null,
+            "Rebooting FlintOS into Bootloader..."));
+        _log.Info("HPPrime", "Rebooting running FlintOS into Bootloader...");
+
+        await Task.Run(() =>
+        {
+            using var osStream = _usbBulk.Open(osDev, detachKernelDriver: false);
+            new PrimeFls2Client(osStream).RebootToBootloader();
+        }, ct).ConfigureAwait(false);
+
+        await Task.Delay(400, ct).ConfigureAwait(false);
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            var s2 = EnumerateStage2().FirstOrDefault();
+            if (s2 is not null)
+            {
+                IUsbBulkStream? stream = null;
+                try
+                {
+                    stream = _usbBulk.Open(s2, detachKernelDriver: false);
+                    await Task.Delay(250, ct).ConfigureAwait(false);
+                    var cli = new PrimeFls2Client(stream);
+                    _ = await Task.Run(() => cli.Ping(timeoutMs: 2000), ct).ConfigureAwait(false);
+                    return stream;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    stream?.Dispose();
+                }
+                catch (IOException)
+                {
+                    stream?.Dispose();
+                }
+            }
+            await Task.Delay(250, ct).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException("Timed out waiting for HP Prime Bootloader (CAFE:4003 FF/F1/01).");
+    }
+
+    private IReadOnlyList<UsbBulkDeviceDescriptor> EnumerateStage2() =>
         _usbBulk.Enumerate(
             PrimeFls2Client.Stage2Vid,
             PrimeFls2Client.Stage2Pid,
-            (PrimeFls2Client.Stage2Class, PrimeFls2Client.Stage2SubClass, PrimeFls2Client.Stage2Proto))
-            .FirstOrDefault(d => string.Equals(d.DeviceNodePath, device.TransportPath, StringComparison.Ordinal));
+            (PrimeFls2Client.Stage2Class, PrimeFls2Client.Stage2SubClass, PrimeFls2Client.Stage2Proto));
+
+    private IReadOnlyList<UsbBulkDeviceDescriptor> EnumerateStage3() =>
+        _usbBulk.Enumerate(
+            PrimeFls2Client.Stage2Vid,
+            PrimeFls2Client.Stage2Pid,
+            (PrimeFls2Client.Stage3Class, PrimeFls2Client.Stage3SubClass, PrimeFls2Client.Stage3Proto));
+
+    private UsbBulkDeviceDescriptor? FindStage2Device(DeviceDescriptor device) =>
+        EnumerateStage2().FirstOrDefault(d => string.Equals(d.DeviceNodePath, device.TransportPath, StringComparison.Ordinal));
+
+    private UsbBulkDeviceDescriptor? FindStage3Device(DeviceDescriptor device) =>
+        EnumerateStage3().FirstOrDefault(d => string.Equals(d.DeviceNodePath, device.TransportPath, StringComparison.Ordinal));
+
+    private UsbBulkDeviceDescriptor? FindFls2Device(DeviceDescriptor device) =>
+        device.Mode == DeviceConnectionMode.PrimeStage3Os
+            ? FindStage3Device(device)
+            : FindStage2Device(device);
 
     private UsbBulkDeviceDescriptor? FindRecoveryDevice(DeviceDescriptor device) =>
         _usbBulk.Enumerate(

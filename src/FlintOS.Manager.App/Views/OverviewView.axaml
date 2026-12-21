@@ -11,6 +11,10 @@
                 Command="{Binding SwitchToMscCommand}"
                 Theme="{DynamicResource OutlineButton}"
                 IsVisible="{Binding CanSwitchMsc}" />
+        <Button Content="{Binding L.EnterBootloader}"
+                Command="{Binding RebootToBootloaderCommand}"
+                Theme="{DynamicResource OutlineButton}"
+                IsVisible="{Binding CanRebootBootloader}" />
         <Button Content="{Binding L.Reboot}"
                 Command="{Binding RebootCommand}"
                 Theme="{DynamicResource OutlineButton}"

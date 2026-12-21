@@ -110,6 +110,7 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
         "Restore NAND" => "还原 NAND",
         "BootROM HID" => "RAM 引导",
         "Wait EDB" => "等待 EDB",
+        "Enter Bootloader" => "进入 Bootloader",
         "Verify SHA-256" => "校验 SHA-256",
         _ => stage,
     };

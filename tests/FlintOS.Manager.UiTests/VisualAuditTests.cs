@@ -78,27 +78,40 @@ public sealed class VisualAuditTests
         "hpprime-stage2:/dev/bus/usb/001/030",
         CalculatorModel.HpPrimeRevC,
         DeviceConnectionMode.PrimeStage2Loader,
-        "HP Prime Rev.C (Stage-2 FLS2)",
+        "HP Prime Rev.C (Bootloader)",
         0xCAFE,
         0x4003,
         "/dev/bus/usb/001/030",
         null,
-        "FLINT-PRIME-S2",
-        DeviceCapabilities.BootRamLoader | DeviceCapabilities.BackupRawFlash | DeviceCapabilities.BundleFirmware | DeviceCapabilities.ManageFiles | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
-        "FlintOS Stage-2 Loader");
+        "FLINT-PRIME-BL",
+        DeviceCapabilities.BootRamLoader | DeviceCapabilities.FlashPrimeOs | DeviceCapabilities.FormatFat | DeviceCapabilities.NandSelfTest | DeviceCapabilities.BackupRawFlash | DeviceCapabilities.BundleFirmware | DeviceCapabilities.ManageFiles | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
+        "FlintOS Bootloader");
+
+    private static readonly DeviceDescriptor DevPrimeStage3 = new(
+        "hpprime-stage3:/dev/bus/usb/001/032",
+        CalculatorModel.HpPrimeRevC,
+        DeviceConnectionMode.PrimeStage3Os,
+        "HP Prime Rev.C (FlintOS)",
+        0xCAFE,
+        0x4003,
+        "/dev/bus/usb/001/032",
+        null,
+        "FLINT-PRIME-OS",
+        DeviceCapabilities.BootRamLoader | DeviceCapabilities.FlashPrimeOs | DeviceCapabilities.FormatFat | DeviceCapabilities.NandSelfTest | DeviceCapabilities.BackupRawFlash | DeviceCapabilities.BundleFirmware | DeviceCapabilities.Reboot | DeviceCapabilities.RebootBootloader | DeviceCapabilities.DiagnosticProbe,
+        "FlintOS OS");
 
     private static readonly DeviceDescriptor DevPrimeRecovery = new(
         "hpprime-rec:/dev/bus/usb/001/031",
         CalculatorModel.HpPrimeRevC,
         DeviceConnectionMode.PrimeRecoveryMsc,
-        "HP Prime Rev.C (BXCBOOT0 Recovery)",
+        "HP Prime Rev.C (Recovery)",
         0x03F0,
         0x0441,
         "/dev/bus/usb/001/031",
         null,
         null,
         DeviceCapabilities.FlashFlintOs | DeviceCapabilities.BundleFirmware | DeviceCapabilities.Reboot | DeviceCapabilities.DiagnosticProbe,
-        "BXCBOOT0 recovery");
+        "Recovery mode");
 
     [AvaloniaFact]
     public void CaptureAndVerifyAllPages()
@@ -124,6 +137,7 @@ public sealed class VisualAuditTests
         vm.Devices.Add(Dev39Msc);
         vm.Devices.Add(DevPrime);
         vm.Devices.Add(DevPrimeStage2);
+        vm.Devices.Add(DevPrimeStage3);
         vm.Devices.Add(DevPrimeRecovery);
 
         // 02: Overview connected 39GII EDB
@@ -244,12 +258,45 @@ public sealed class VisualAuditTests
         vm.DiagnosticsVm.ProbeOutput = "PING: PONG | FLASHINFO: 1024 blocks x 64 pages x 2048 B";
         CaptureAndAssertNoClipping(window, "13_diagnostics_en_960.png");
 
-        // 17: Flash Prime Rev.C English Dark 960x600 (check narrow layout with 3 action buttons)
+        // 17: Flash Prime Rev.C English Dark 960x600 (check narrow layout with 4 action buttons)
         vm.IsDarkTheme = true;
         vm.SelectedDevice = DevPrimeRecovery;
         SelectNav(vm, "flash");
         vm.FlashVm.ConfirmPrimeActionVisible = false;
         CaptureAndAssertNoClipping(window, "17_flash_prime_en_dark_960.png");
+
+        // 18..21: Prime Stage-3 OS views (Overview, Flash + confirm, narrow English Dark Flash, Diagnostics + NAND self-test)
+        vm.ToggleLanguageCommand.Execute(null); // back to Chinese
+        window.Width = 1120;
+        window.Height = 720;
+        vm.IsDarkTheme = false;
+        vm.SelectedDevice = DevPrimeStage3;
+        SelectNav(vm, "overview");
+        CaptureAndAssertNoClipping(window, "18_overview_prime_stage3_light_1120.png");
+
+        SelectNav(vm, "flash");
+        vm.FlashVm.ConfirmPrimePrompt = vm.L.ConfirmPrimeFlashOsPrompt;
+        vm.FlashVm.ConfirmPrimeActionVisible = true;
+        CaptureAndAssertNoClipping(window, "19_flash_prime_stage3_light_1120.png");
+        vm.FlashVm.ConfirmPrimeActionVisible = false;
+
+        SelectNav(vm, "diagnostics");
+        PopulateDiagnostics(vm.DiagnosticsVm);
+        vm.DiagnosticsVm.ProbeOutput =
+            "NAND self-test PASS (LockMode=2, NAND_ST=0xE0)\n\n" +
+            "Status     : PASS (st=0, step=0x0, resp_step=0x0, LockMode=2)\n" +
+            "NFSTAT     : 0x0080001D  NAND_ST=0xE0  ECCERR0=0x00000000\n" +
+            "Lock       : NFSBLK=0x00000080  NFEBLK=0x00FFFFE0  NFCONT=0x00010047  GPLDAT=0x00000000\n" +
+            "Config     : NFCONF=0x81007770  BootNFCONT=0x00000047  BootNFCONF=0x81007770";
+        CaptureAndAssertNoClipping(window, "21_diagnostics_prime_stage3_light_1120.png");
+
+        window.Width = 960;
+        window.Height = 600;
+        vm.IsDarkTheme = true;
+        vm.ToggleLanguageCommand.Execute(null); // English Dark 960x600
+        vm.SelectedDevice = DevPrimeStage3;
+        SelectNav(vm, "flash");
+        CaptureAndAssertNoClipping(window, "20_flash_prime_stage3_en_dark_960.png");
 
         window.Close();
     }
@@ -412,6 +459,9 @@ public sealed class VisualAuditTests
             Task.FromResult<ICalculatorFileSystem>(new FakeFileSystem(device.Mode == DeviceConnectionMode.PrimeStage2Loader));
         public Task<OperationResult> SwitchToMscAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<OperationResult> FormatFatAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
+        public Task<OperationResult> RunNandSelfTestAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
         public Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default) => Task.FromResult(OperationResult.Ok("ok"));
     }
 

@@ -50,7 +50,8 @@ public static class FormatHelpers
         DeviceConnectionMode.PrimeNormalHid => "Prime HID",
         DeviceConnectionMode.PrimeRecoveryHid => "Recovery HID",
         DeviceConnectionMode.PrimeRecoveryMsc => "Recovery MSC",
-        DeviceConnectionMode.PrimeStage2Loader => "Stage-2 FLS2",
+        DeviceConnectionMode.PrimeStage2Loader => "Bootloader",
+        DeviceConnectionMode.PrimeStage3Os => "FlintOS",
         _ => "Unknown",
     };
 

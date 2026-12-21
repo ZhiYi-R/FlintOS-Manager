@@ -1,0 +1,370 @@
+name: Nightly Build
+
+on:
+  schedule:
+    # 02:00 UTC+8 daily
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force build and release even without new commits'
+        type: boolean
+        default: true
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check-updates:
+    name: check updates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      should_release: ${{ steps.check.outputs.should_release }}
+      release_date: ${{ steps.check.outputs.release_date }}
+      tag: ${{ steps.check.outputs.tag }}
+      dotnet_version: ${{ steps.check.outputs.dotnet_version }}
+      info_version: ${{ steps.check.outputs.info_version }}
+
+    steps:
+      - name: Check for new commits since latest release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          FORCE_BUILD: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          RELEASE_DATE=$(TZ='Asia/Shanghai' date +%Y.%m.%d)
+          DOTNET_BASE=$(TZ='Asia/Shanghai' date +%-Y.%-m.%-d)
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          echo "release_date=${RELEASE_DATE}" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "dotnet_version=${DOTNET_BASE}" >> "$GITHUB_OUTPUT"
+            echo "info_version=${RELEASE_DATE}+pr.${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LATEST_TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].tag_name // ""' 2>/dev/null || true)
+          LAST_SHA=""
+          if [ -n "$LATEST_TAG" ]; then
+            LAST_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_TAG}" --jq '.sha' 2>/dev/null || true)
+          fi
+
+          HAS_UPDATES=false
+          if [ -z "$LAST_SHA" ] || [ "$GITHUB_SHA" != "$LAST_SHA" ]; then
+            HAS_UPDATES=true
+          fi
+
+          SHOULD_BUILD=false
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FORCE_BUILD" = "true" ]; then
+            SHOULD_BUILD=true
+          elif [ "$HAS_UPDATES" = "true" ]; then
+            SHOULD_BUILD=true
+          fi
+
+          echo "Latest release tag : ${LATEST_TAG:-<none>}"
+          echo "Latest release SHA : ${LAST_SHA:-<none>}"
+          echo "Current HEAD SHA   : ${GITHUB_SHA}"
+          echo "Has updates        : ${HAS_UPDATES}"
+          echo "Should build       : ${SHOULD_BUILD}"
+
+          if [ "$SHOULD_BUILD" != "true" ]; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "dotnet_version=" >> "$GITHUB_OUTPUT"
+            echo "info_version=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          TAG="v${RELEASE_DATE}"
+          DOTNET_VER="${DOTNET_BASE}"
+          SUFFIX=2
+          while gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; do
+            TAG="v${RELEASE_DATE}.${SUFFIX}"
+            DOTNET_VER="${DOTNET_BASE}.${SUFFIX}"
+            SUFFIX=$((SUFFIX + 1))
+          done
+
+          echo "Selected tag       : ${TAG}"
+          echo "Dotnet version     : ${DOTNET_VER}"
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "dotnet_version=${DOTNET_VER}" >> "$GITHUB_OUTPUT"
+          echo "info_version=${TAG#v}+${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: test
+    needs: check-updates
+    if: needs.check-updates.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CJK font for headless UI audit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run unit and headless UI tests
+        run: dotnet test FlintOS-Manager.sln -c Release
+
+  package:
+    name: package (${{ matrix.rid }})
+    needs: [check-updates, test]
+    if: needs.check-updates.outputs.should_build == 'true'
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            platform: linux
+            arch: x64
+            archive: FlintOS-Manager-linux-x64.tar.gz
+          - os: ubuntu-latest
+            rid: linux-arm64
+            platform: linux
+            arch: arm64
+            archive: FlintOS-Manager-linux-arm64.tar.gz
+          - os: windows-latest
+            rid: win-x64
+            platform: windows
+            arch: x64
+            archive: FlintOS-Manager-windows-x64.zip
+          - os: windows-latest
+            rid: win-arm64
+            platform: windows
+            arch: arm64
+            archive: FlintOS-Manager-windows-arm64.zip
+          - os: macos-latest
+            rid: osx-arm64
+            platform: macos
+            arch: arm64
+            archive: FlintOS-Manager-macos-arm64.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish and archive (Linux)
+        if: matrix.platform == 'linux'
+        env:
+          DOTNET_VER: ${{ needs.check-updates.outputs.dotnet_version }}
+          INFO_VER: ${{ needs.check-updates.outputs.info_version }}
+          RID: ${{ matrix.rid }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          set -euo pipefail
+          dotnet publish src/FlintOS.Manager.App/FlintOS.Manager.App.csproj \
+            -c Release \
+            -r "$RID" \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:PublishReadyToRun=false \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -p:Version="$DOTNET_VER" \
+            -p:AssemblyVersion="$DOTNET_VER" \
+            -p:FileVersion="$DOTNET_VER" \
+            -p:InformationalVersion="$INFO_VER" \
+            -o stage/FlintOS-Manager
+          cp docs/99-flintos-calculators.rules stage/FlintOS-Manager/
+          chmod +x stage/FlintOS-Manager/FlintOS.Manager.App
+          mkdir -p dist
+          tar -C stage -czf "dist/${ARCHIVE}" FlintOS-Manager
+          ls -lh "dist/${ARCHIVE}"
+
+      - name: Publish and archive (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          DOTNET_VER: ${{ needs.check-updates.outputs.dotnet_version }}
+          INFO_VER: ${{ needs.check-updates.outputs.info_version }}
+          RID: ${{ matrix.rid }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish src/FlintOS.Manager.App/FlintOS.Manager.App.csproj `
+            -c Release `
+            -r $env:RID `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:PublishReadyToRun=false `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=$env:DOTNET_VER `
+            -p:AssemblyVersion=$env:DOTNET_VER `
+            -p:FileVersion=$env:DOTNET_VER `
+            -p:InformationalVersion=$env:INFO_VER `
+            -o stage/FlintOS-Manager
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path stage/FlintOS-Manager -DestinationPath "dist/$($env:ARCHIVE)" -Force
+          Get-Item "dist/$($env:ARCHIVE)" | Format-List Name, Length
+
+      - name: Publish and bundle (macOS arm64)
+        if: matrix.platform == 'macos'
+        env:
+          DOTNET_VER: ${{ needs.check-updates.outputs.dotnet_version }}
+          INFO_VER: ${{ needs.check-updates.outputs.info_version }}
+          RID: ${{ matrix.rid }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          set -euo pipefail
+          APP="stage/FlintOS Manager.app"
+          mkdir -p "${APP}/Contents/MacOS"
+          dotnet publish src/FlintOS.Manager.App/FlintOS.Manager.App.csproj \
+            -c Release \
+            -r "$RID" \
+            --self-contained true \
+            -p:PublishSingleFile=false \
+            -p:PublishReadyToRun=false \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -p:Version="$DOTNET_VER" \
+            -p:AssemblyVersion="$DOTNET_VER" \
+            -p:FileVersion="$DOTNET_VER" \
+            -p:InformationalVersion="$INFO_VER" \
+            -o "${APP}/Contents/MacOS"
+          cat > "${APP}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>FlintOS Manager</string>
+            <key>CFBundleDisplayName</key>
+            <string>FlintOS Manager</string>
+            <key>CFBundleIdentifier</key>
+            <string>io.flintos.manager</string>
+            <key>CFBundleExecutable</key>
+            <string>FlintOS.Manager.App</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${DOTNET_VER}</string>
+            <key>CFBundleVersion</key>
+            <string>${DOTNET_VER}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>12.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+          chmod +x "${APP}/Contents/MacOS/FlintOS.Manager.App"
+          codesign --force --deep --sign - "${APP}"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "${APP}" "dist/${ARCHIVE}"
+          ls -lh "dist/${ARCHIVE}"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlintOS-Manager-${{ matrix.rid }}-${{ github.run_number }}
+          if-no-files-found: error
+          path: dist/${{ matrix.archive }}
+
+      - name: Upload release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          retention-days: 1
+          if-no-files-found: error
+          path: dist/${{ matrix.archive }}
+
+  release:
+    needs: [check-updates, test, package]
+    if: needs.check-updates.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify assets and generate release notes
+        env:
+          TAG: ${{ needs.check-updates.outputs.tag }}
+          RELEASE_DATE: ${{ needs.check-updates.outputs.release_date }}
+        run: |
+          set -euo pipefail
+          ls -lh release-assets
+          for f in \
+            FlintOS-Manager-linux-x64.tar.gz \
+            FlintOS-Manager-linux-arm64.tar.gz \
+            FlintOS-Manager-windows-x64.zip \
+            FlintOS-Manager-windows-arm64.zip \
+            FlintOS-Manager-macos-arm64.zip; do
+            test -f "release-assets/${f}"
+          done
+
+          {
+            echo "## FlintOS Manager ${TAG}"
+            echo ""
+            echo "- Release date: \`${RELEASE_DATE}\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo ""
+            echo "### Downloads"
+            echo ""
+            echo "| Platform | Arch | File |"
+            echo "| :--- | :--- | :--- |"
+            echo "| Linux | x86_64 | \`FlintOS-Manager-linux-x64.tar.gz\` |"
+            echo "| Linux | arm64 | \`FlintOS-Manager-linux-arm64.tar.gz\` |"
+            echo "| Windows | x86_64 | \`FlintOS-Manager-windows-x64.zip\` |"
+            echo "| Windows | arm64 | \`FlintOS-Manager-windows-arm64.zip\` |"
+            echo "| macOS | arm64 | \`FlintOS-Manager-macos-arm64.zip\` |"
+            echo ""
+            echo "### SHA-256"
+            echo ""
+            echo '```text'
+            (cd release-assets && sha256sum FlintOS-Manager-*)
+            echo '```'
+          } > release-notes.md
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.check-updates.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: FlintOS Manager ${{ needs.check-updates.outputs.tag }}
+          body_path: release-notes.md
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: release-assets/*

@@ -77,6 +77,9 @@ public sealed class UsbDiagnosticsScanner
     {
         (0x066F, 0x3770) => "HP 39GII STMP3770 BootROM HID",
         (0xCAFE, 0x4003) => "FlintOS / ExistOS USB",
+        (0xCAFE, 0x4004) => "FlintOS HP Prime Rev.C OS (FHID v1)",
+        (0xCAFE, 0x4005) => "FlintOS HP Prime Rev.C Bootloader (FHID v1)",
+        (0xCAFE, 0x4007) => "FlintOS HP 39GII Composite CDC+MSC+HID (FHID v1)",
         (0x03F0, 0x0441) => "HP Prime G1 (Recovery MSC / FW < 8151 HID)",
         (0x03F0, 0x1541) => "HP Prime G1 (FW >= 8151, Rev.A/C)",
         (0x03F0, 0x2441) => "HP Prime G2 (i.MX6ULL - Unsupported)",

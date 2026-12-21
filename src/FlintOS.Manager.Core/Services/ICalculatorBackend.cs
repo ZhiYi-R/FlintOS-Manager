@@ -47,5 +47,15 @@ public interface ICalculatorBackend
     Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default);
     Task<OperationResult> FormatFatAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default);
     Task<OperationResult> RunNandSelfTestAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default);
+    Task<OperationResult> PowerOffAsync(DeviceDescriptor device, CancellationToken ct = default) =>
+        Task.FromResult(OperationResult.Fail("Power off is not supported on this device/mode."));
+    Task<FlintDeviceInfo?> QueryFlintInfoAsync(DeviceDescriptor device, CancellationToken ct = default) =>
+        Task.FromResult<FlintDeviceInfo?>(null);
+    Task<RemoteCalcResult> EvaluateRemoteCalcAsync(DeviceDescriptor device, RemoteCalcRequest request, CancellationToken ct = default) =>
+        Task.FromResult(new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0, "Remote calculation is not supported on this device/mode."));
+    Task<OperationResult> AbortRemoteCalcAsync(DeviceDescriptor device, CancellationToken ct = default) =>
+        Task.FromResult(OperationResult.Fail("Abort remote calculation is not supported on this device/mode."));
+    Task<OperationResult> OtaFlashAsync(DeviceDescriptor device, string imagePath, bool bootAfterFlash = true, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) =>
+        Task.FromResult(OperationResult.Fail("HID OTA flash is not supported on this device/mode."));
     Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default);
 }

@@ -66,7 +66,7 @@ public static class ChecksumUtils
     }
 
     /// <summary>
-    /// Standard IEEE 802.3 CRC-32 (reflected poly 0xEDB88320), matching zlib.crc32 and Prime Stage-2 loader.
+    /// Standard IEEE 802.3 CRC-32 (reflected poly 0xEDB88320), matching zlib and the FLS2/FHID protocols.
     /// </summary>
     public static uint ComputeCrc32(ReadOnlySpan<byte> data, uint initial = 0)
     {

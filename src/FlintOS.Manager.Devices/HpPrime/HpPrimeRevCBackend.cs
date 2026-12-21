@@ -3,6 +3,7 @@ using System.Text.Json;
 using FlintOS.Manager.Core.Models;
 using FlintOS.Manager.Core.Protocols;
 using FlintOS.Manager.Core.Services;
+using FlintOS.Manager.Devices.Protocols;
 using FlintOS.Manager.Devices.Transport;
 
 namespace FlintOS.Manager.Devices.HpPrime;
@@ -16,6 +17,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
     private readonly IBackupArchiveService _archives;
     private readonly IOperationLogService _log;
     private readonly PrimeHidProtocol _hidProtocol;
+    private readonly FlintHidProtocol _fhid;
     private readonly PrimeFirmwareBundler _bundler = new();
     private readonly Func<CancellationToken, Task<IReadOnlyList<BlockDeviceInfo>>> _enumerateBlocks;
 
@@ -44,6 +46,7 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         _archives = archives;
         _log = log;
         _hidProtocol = new PrimeHidProtocol(hid);
+        _fhid = new FlintHidProtocol(hid);
         _enumerateBlocks = blockEnumerator ?? (ct =>
             OperatingSystem.IsLinux()
                 ? BlockDeviceHelper.EnumerateLinuxAsync(ct)
@@ -165,6 +168,50 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             }
         }
 
+        foreach (var h in _hid.Enumerate(FlintHidProtocol.VendorId))
+        {
+            if (h.ProductId == FlintHidProtocol.PidPrimeOs)
+            {
+                list.Add(new DeviceDescriptor(
+                    Id: $"hpprime-fhid-os:{h.DevicePath}",
+                    Model: CalculatorModel.HpPrimeRevC,
+                    Mode: DeviceConnectionMode.FlintHidOs,
+                    DisplayName: "HP Prime Rev.C (FlintOS HID)",
+                    VendorId: h.VendorId,
+                    ProductId: h.ProductId,
+                    TransportPath: h.DevicePath,
+                    MountPoint: null,
+                    SerialNumber: string.IsNullOrWhiteSpace(h.SerialNumber) ? null : h.SerialNumber,
+                    Capabilities: DeviceCapabilities.FlintInfo |
+                                  DeviceCapabilities.RemoteCalc |
+                                  DeviceCapabilities.OtaFlash |
+                                  DeviceCapabilities.Reboot |
+                                  DeviceCapabilities.RebootBootloader |
+                                  DeviceCapabilities.PowerOff |
+                                  DeviceCapabilities.DiagnosticProbe,
+                    Notes: "FlintOS pure USB HID (FHID v1, CAFE:4004). Supports live telemetry, foreground remote calc, and auto-reboot OTA."));
+            }
+            else if (h.ProductId == FlintHidProtocol.PidPrimeBootloader)
+            {
+                list.Add(new DeviceDescriptor(
+                    Id: $"hpprime-fhid-bl:{h.DevicePath}",
+                    Model: CalculatorModel.HpPrimeRevC,
+                    Mode: DeviceConnectionMode.FlintHidBootloader,
+                    DisplayName: "HP Prime Rev.C (Bootloader HID)",
+                    VendorId: h.VendorId,
+                    ProductId: h.ProductId,
+                    TransportPath: h.DevicePath,
+                    MountPoint: null,
+                    SerialNumber: string.IsNullOrWhiteSpace(h.SerialNumber) ? null : h.SerialNumber,
+                    Capabilities: DeviceCapabilities.FlintInfo |
+                                  DeviceCapabilities.BootRamLoader |
+                                  DeviceCapabilities.OtaFlash |
+                                  DeviceCapabilities.Reboot |
+                                  DeviceCapabilities.PowerOff |
+                                  DeviceCapabilities.DiagnosticProbe,
+                    Notes: "FlintOS Stage-2 Bootloader pure USB HID (FHID v1, CAFE:4005). Ready for RAM boot and verified FLINTOS.ROM OTA."));
+            }
+        }
         foreach (var h in _hid.Enumerate(PrimeHidProtocol.VendorIdHp))
         {
             if (h.ProductId is PrimeHidProtocol.PidPrimeG1Legacy or PrimeHidProtocol.PidPrimeG1Modern)
@@ -257,6 +304,11 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default)
     {
+        if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
+        {
+            return await BootRamLoaderHidAsync(device, loaderPath, progress, ct).ConfigureAwait(false);
+        }
+
         if (device.Mode is not (DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os))
         {
             return OperationResult.Fail("RAM boot requires HP Prime Rev.C in Bootloader or FlintOS mode.");
@@ -276,6 +328,121 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
         _log.Info("HPPrime", $"RAM boot accepted ({romData.Length} B, crc32=0x{crc32:X8}).");
         return OperationResult.Ok($"Booted {Path.GetFileName(loaderPath)} in DDR RAM (CRC32 0x{crc32:X8}).");
+    }
+
+    private async Task<OperationResult> BootRamLoaderHidAsync(
+        DeviceDescriptor device,
+        string loaderPath,
+        IProgress<FlashOperationProgress>? progress,
+        CancellationToken ct)
+    {
+        if (!File.Exists(loaderPath))
+        {
+            return OperationResult.Fail($"Image not found: {loaderPath}");
+        }
+
+        HidDeviceDescriptor? blDev = await EnsureStage2HidAsync(device, ct).ConfigureAwait(false);
+        if (blDev is null)
+        {
+            return OperationResult.Fail("Timed out waiting for Stage-2 Bootloader HID (CAFE:4005).");
+        }
+
+        byte[] image = await File.ReadAllBytesAsync(loaderPath, ct).ConfigureAwait(false);
+        var res = await _fhid.StreamOtaAsync(blDev, image, flashToNand: false, bootAfterFlash: true, progress, ct).ConfigureAwait(false);
+        if (res.Success) _log.Info("HPPrime", res.Message);
+        else _log.Error("HPPrime", res.Message);
+        return res;
+    }
+
+    public async Task<OperationResult> OtaFlashAsync(
+        DeviceDescriptor device,
+        string imagePath,
+        bool bootAfterFlash = true,
+        IProgress<FlashOperationProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (device.Mode is not (DeviceConnectionMode.FlintHidBootloader or DeviceConnectionMode.FlintHidOs))
+        {
+            return OperationResult.Fail("Connect HP Prime Rev.C running FlintOS HID (CAFE:4004/4005) for OTA flash.");
+        }
+        if (!File.Exists(imagePath))
+        {
+            return OperationResult.Fail($"FLINTOS.ROM not found: {imagePath}");
+        }
+
+        byte[] image = await File.ReadAllBytesAsync(imagePath, ct).ConfigureAwait(false);
+        if (!FlintHidProtocol.ValidatePrimePreamble(image, out _, out _))
+        {
+            return OperationResult.Fail("Invalid HP Prime Rev.C Stage-3 OS preamble.");
+        }
+
+        HidDeviceDescriptor? blDev = await EnsureStage2HidAsync(device, ct).ConfigureAwait(false);
+        if (blDev is null)
+        {
+            return OperationResult.Fail("Timed out waiting for Stage-2 Bootloader HID (CAFE:4005).");
+        }
+
+        var res = await _fhid.StreamOtaAsync(blDev, image, flashToNand: true, bootAfterFlash: bootAfterFlash, progress, ct).ConfigureAwait(false);
+        if (res.Success) _log.Info("HPPrime", res.Message);
+        else _log.Error("HPPrime", res.Message);
+        return res;
+    }
+
+    public async Task<FlintDeviceInfo?> QueryFlintInfoAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        if (device.Mode is not (DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader))
+        {
+            return null;
+        }
+        var hidDev = FindAnyHidDevice(device);
+        if (hidDev is null) return null;
+        return await _fhid.GetInfoAsync(hidDev, ct).ConfigureAwait(false);
+    }
+
+    public async Task<RemoteCalcResult> EvaluateRemoteCalcAsync(
+        DeviceDescriptor device,
+        RemoteCalcRequest request,
+        CancellationToken ct = default)
+    {
+        if (device.Mode != DeviceConnectionMode.FlintHidOs)
+        {
+            return new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0,
+                "Switch device to FlintOS OS HID (CAFE:4004) to run remote calculations.");
+        }
+        var hidDev = FindAnyHidDevice(device);
+        if (hidDev is null)
+        {
+            return new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0,
+                "FlintOS HID device is no longer connected.");
+        }
+        return await _fhid.EvaluateCalcAsync(hidDev, request, ct).ConfigureAwait(false);
+    }
+
+    public async Task<OperationResult> AbortRemoteCalcAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        var hidDev = FindAnyHidDevice(device);
+        if (hidDev is null) return OperationResult.Fail("FlintOS HID device is no longer connected.");
+        return await _fhid.AbortCalcAsync(hidDev, ct).ConfigureAwait(false);
+    }
+
+    private async Task<OperationResult> RebootToHidBootloaderAsync(DeviceDescriptor device, CancellationToken ct)
+    {
+        if (device.Mode == DeviceConnectionMode.FlintHidBootloader)
+        {
+            return OperationResult.Ok("Already in Stage-2 Bootloader HID mode.");
+        }
+        var hidDev = FindAnyHidDevice(device);
+        if (hidDev is null) return OperationResult.Fail("FlintOS HID device is no longer connected.");
+        return await _fhid.SendPowerCommandAsync(hidDev, FhidCmd.RebootBootloader,
+            "Rebooting into Stage-2 Bootloader HID...", ct).ConfigureAwait(false);
+    }
+
+    public async Task<OperationResult> PowerOffAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        var hidDev = FindAnyHidDevice(device);
+        if (hidDev is null) return OperationResult.Fail("FlintOS HID device is no longer connected.");
+        return await _fhid.SendPowerCommandAsync(hidDev, FhidCmd.PowerOff,
+            "Power-off command sent.", ct).ConfigureAwait(false);
     }
 
     public async Task<FlashBackupResult> BackupRawFlashAsync(
@@ -577,6 +744,13 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
     public async Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
+        {
+            var hidDev = FindAnyHidDevice(device);
+            if (hidDev is null) return OperationResult.Fail("FlintOS HID device is no longer connected.");
+            return await _fhid.SendPowerCommandAsync(hidDev, FhidCmd.Reboot, "Reboot command sent.", ct).ConfigureAwait(false);
+        }
+
         if (device.Mode is DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os)
         {
             var usbDev = FindFls2Device(device);
@@ -613,6 +787,11 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
 
     public async Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
+        {
+            return await RebootToHidBootloaderAsync(device, ct).ConfigureAwait(false);
+        }
+
         if (device.Mode == DeviceConnectionMode.PrimeStage2Loader)
         {
             return OperationResult.Ok("Bootloader is already active.");
@@ -714,6 +893,17 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             return OperationResult.Ok(summary, detail);
         }
 
+        if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
+        {
+            var fhidInfo = await QueryFlintInfoAsync(device, ct).ConfigureAwait(false);
+            if (fhidInfo is null) return OperationResult.Fail("Failed to query FHID device info.");
+            string s = $"FHID v{fhidInfo.ProtocolVersion >> 8}.{fhidInfo.ProtocolVersion & 0xFF} | {fhidInfo.PlatformName} ({fhidInfo.Stage}) | {fhidInfo.FirmwareVersion}";
+            string d = $"CPU: {fhidInfo.CpuHz / 1_000_000} MHz | HCLK: {fhidInfo.HclkHz / 1_000_000} MHz | Batt: {fhidInfo.BatteryMv} mV\n" +
+                       $"RAM: {fhidInfo.HeapFreeBytes / 1024} / {fhidInfo.HeapTotalBytes / 1024} KiB free | Storage: {fhidInfo.StorageFreeKb} / {fhidInfo.StorageTotalKb} KiB free\n" +
+                       $"NAND: {fhidInfo.NandVirtualBytes / (1024 * 1024)} MiB ({(fhidInfo.IsNandWritable ? "RW" : "RO")}) | FLINTOS.ROM: {fhidInfo.FlintOsRomSize} B | STOCK_OS.ROM: {fhidInfo.StockRomSize} B";
+            _log.Info("HPPrime", s);
+            return OperationResult.Ok(s, d);
+        }
         if (device.Mode == DeviceConnectionMode.PrimeRecoveryMsc)
         {
             if (device.Id.StartsWith("hpprime-rec-block:", StringComparison.Ordinal))
@@ -970,6 +1160,57 @@ public sealed class HpPrimeRevCBackend : ICalculatorBackend
             }
         }
     }
+
+    private async Task<HidDeviceDescriptor?> EnsureStage2HidAsync(DeviceDescriptor device, CancellationToken ct)
+    {
+        if (device.Mode == DeviceConnectionMode.FlintHidBootloader)
+        {
+            return FindAnyHidDevice(device);
+        }
+
+        var existingBl = _hid.Enumerate(FlintHidProtocol.VendorId, FlintHidProtocol.PidPrimeBootloader).FirstOrDefault();
+        if (existingBl is not null)
+        {
+            return existingBl;
+        }
+
+        var osDev = FindAnyHidDevice(device);
+        if (osDev is not null)
+        {
+            _log.Info("HPPrime", "Rebooting FlintOS into Stage-2 Bootloader HID (CAFE:4005)...");
+            await _fhid.SendPowerCommandAsync(osDev, FhidCmd.RebootBootloader, "Reboot to bootloader sent.", ct).ConfigureAwait(false);
+        }
+
+        DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+        await Task.Delay(400, ct).ConfigureAwait(false);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            var candidate = _hid.Enumerate(FlintHidProtocol.VendorId, FlintHidProtocol.PidPrimeBootloader).FirstOrDefault();
+            if (candidate is not null)
+            {
+                await Task.Delay(250, ct).ConfigureAwait(false);
+                try
+                {
+                    var ping = await _fhid.PingAsync(candidate, ct).ConfigureAwait(false);
+                    if (ping.Status == FhidStatus.Ok && ping.Stage == FlintStage.Bootloader)
+                    {
+                        return candidate;
+                    }
+                }
+                catch
+                {
+                    // Retry until device finishes enumerating.
+                }
+            }
+            await Task.Delay(200, ct).ConfigureAwait(false);
+        }
+        return null;
+    }
+
+    private HidDeviceDescriptor? FindAnyHidDevice(DeviceDescriptor device) =>
+        _hid.Enumerate(device.VendorId)
+            .FirstOrDefault(h => string.Equals(h.DevicePath, device.TransportPath, StringComparison.Ordinal));
 
     private HidDeviceDescriptor? FindHidDevice(DeviceDescriptor device) =>
         _hid.Enumerate(PrimeHidProtocol.VendorIdHp)

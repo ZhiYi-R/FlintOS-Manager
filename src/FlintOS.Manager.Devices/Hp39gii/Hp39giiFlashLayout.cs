@@ -8,6 +8,7 @@ public static class Hp39giiFlashLayout
     public const ushort BootRomPid = 0x3770;
     public const ushort FlintUsbVid = 0xCAFE;
     public const ushort FlintUsbPid = 0x4003;
+    public const ushort FlintCompositeHidPid = 0x4007;
 
     public const uint PageSizeBytes = 2048;
     public const uint PagesPerBlock = 64;

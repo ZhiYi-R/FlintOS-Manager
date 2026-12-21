@@ -1,6 +1,7 @@
 using FlintOS.Manager.Core.Models;
 using FlintOS.Manager.Core.Protocols;
 using FlintOS.Manager.Core.Services;
+using FlintOS.Manager.Devices.Protocols;
 using FlintOS.Manager.Devices.Transport;
 
 namespace FlintOS.Manager.Devices.Hp39gii;
@@ -12,6 +13,7 @@ public sealed class Hp39giiBackend : ICalculatorBackend
     private readonly IBackupArchiveService _archives;
     private readonly IOperationLogService _log;
     private readonly Stmp3770Sbloader _sbloader;
+    private readonly FlintHidProtocol _fhid;
 
     public CalculatorModel Model => CalculatorModel.Hp39gii;
     public string DisplayName => "HP 39GII";
@@ -28,6 +30,7 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         _archives = archives;
         _log = log;
         _sbloader = new Stmp3770Sbloader(hid);
+        _fhid = new FlintHidProtocol(hid);
     }
 
     public bool Supports(DeviceDescriptor device) => device.Model == CalculatorModel.Hp39gii;
@@ -35,6 +38,66 @@ public sealed class Hp39giiBackend : ICalculatorBackend
     public async Task<IReadOnlyList<DeviceDescriptor>> DiscoverAsync(CancellationToken ct = default)
     {
         var devices = new List<DeviceDescriptor>();
+
+        foreach (var h in _hid.Enumerate(FlintHidProtocol.VendorId, FlintHidProtocol.PidHp39giiComposite))
+        {
+            FlintStage stage = FlintStage.Os;
+            try
+            {
+                var ping = await _fhid.PingAsync(h, ct).ConfigureAwait(false);
+                if (ping.Status == FhidStatus.Ok)
+                {
+                    stage = ping.Stage;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Default to OS stage so enumeration remains resilient.
+            }
+
+            if (stage == FlintStage.Bootloader)
+            {
+                devices.Add(new DeviceDescriptor(
+                    Id: $"hp39gii-fhid-bl:{h.DevicePath}",
+                    Model: CalculatorModel.Hp39gii,
+                    Mode: DeviceConnectionMode.FlintHidBootloader,
+                    DisplayName: "HP 39GII (Bootloader HID)",
+                    VendorId: h.VendorId,
+                    ProductId: h.ProductId,
+                    TransportPath: h.DevicePath,
+                    MountPoint: null,
+                    SerialNumber: string.IsNullOrWhiteSpace(h.SerialNumber) ? null : h.SerialNumber,
+                    Capabilities: DeviceCapabilities.FlintInfo |
+                                  DeviceCapabilities.Reboot |
+                                  DeviceCapabilities.PowerOff |
+                                  DeviceCapabilities.DiagnosticProbe,
+                    Notes: "HP 39GII composite USB HID (CAFE:4007) in OSLoader bootloader mode."));
+            }
+            else
+            {
+                devices.Add(new DeviceDescriptor(
+                    Id: $"hp39gii-fhid-os:{h.DevicePath}",
+                    Model: CalculatorModel.Hp39gii,
+                    Mode: DeviceConnectionMode.FlintHidOs,
+                    DisplayName: "HP 39GII (FlintOS HID)",
+                    VendorId: h.VendorId,
+                    ProductId: h.ProductId,
+                    TransportPath: h.DevicePath,
+                    MountPoint: null,
+                    SerialNumber: string.IsNullOrWhiteSpace(h.SerialNumber) ? null : h.SerialNumber,
+                    Capabilities: DeviceCapabilities.FlintInfo |
+                                  DeviceCapabilities.RemoteCalc |
+                                  DeviceCapabilities.Reboot |
+                                  DeviceCapabilities.RebootBootloader |
+                                  DeviceCapabilities.PowerOff |
+                                  DeviceCapabilities.DiagnosticProbe,
+                    Notes: "HP 39GII composite USB HID (CAFE:4007). Supports live telemetry and foreground remote calc."));
+            }
+        }
 
         foreach (var h in _hid.Enumerate(Hp39giiFlashLayout.BootRomVid, Hp39giiFlashLayout.BootRomPid))
         {
@@ -468,9 +531,18 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
+        {
+            var hidDev = FindFhidDevice(device);
+            if (hidDev is null)
+            {
+                return OperationResult.Fail("HP 39GII FHID device is no longer connected.");
+            }
+            return await _fhid.SendPowerCommandAsync(hidDev, FhidCmd.Reboot, "Sent FHID REBOOT to HP 39GII.", ct).ConfigureAwait(false);
+        }
         if (device.Mode != DeviceConnectionMode.EdbLoader)
         {
-            return OperationResult.Fail("Reboot command requires EDB Loader mode.");
+            return OperationResult.Fail("Reboot command requires EDB Loader or FlintOS HID mode.");
         }
         await using var transport = await _edbFactory.OpenAsync(device.TransportPath, device.MountPoint, ct).ConfigureAwait(false);
         var client = new EdbProtocolClient(transport);
@@ -479,24 +551,113 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         return OperationResult.Ok("Sent REBOOT command to HP 39GII.");
     }
 
-    public Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default) =>
-        Task.FromResult(OperationResult.Fail("Reboot to Bootloader is only supported on HP Prime Rev.C."));
-
     public Task<OperationResult> FormatFatAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) =>
         Task.FromResult(OperationResult.Fail("FAT16 format command is only supported on HP Prime Rev.C."));
 
     public Task<OperationResult> RunNandSelfTestAsync(DeviceDescriptor device, IProgress<FlashOperationProgress>? progress = null, CancellationToken ct = default) =>
         Task.FromResult(OperationResult.Fail("NAND self-test command is only supported on HP Prime Rev.C."));
 
+    public async Task<FlintDeviceInfo?> QueryFlintInfoAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        if (device.Mode is not (DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader))
+        {
+            return null;
+        }
+        var hidDev = FindFhidDevice(device);
+        if (hidDev is null)
+        {
+            return null;
+        }
+        return await _fhid.GetInfoAsync(hidDev, ct).ConfigureAwait(false);
+    }
+
+    public async Task<RemoteCalcResult> EvaluateRemoteCalcAsync(
+        DeviceDescriptor device,
+        RemoteCalcRequest request,
+        CancellationToken ct = default)
+    {
+        if (device.Mode != DeviceConnectionMode.FlintHidOs)
+        {
+            return new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0,
+                "Switch HP 39GII to FlintOS OS HID (CAFE:4007) to run remote calculations.");
+        }
+        var hidDev = FindFhidDevice(device);
+        if (hidDev is null)
+        {
+            return new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0,
+                "HP 39GII FHID device is no longer connected.");
+        }
+        return await _fhid.EvaluateCalcAsync(hidDev, request, ct).ConfigureAwait(false);
+    }
+
+    public async Task<OperationResult> AbortRemoteCalcAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        var hidDev = FindFhidDevice(device);
+        if (hidDev is null)
+        {
+            return OperationResult.Fail("HP 39GII FHID device is no longer connected.");
+        }
+        return await _fhid.AbortCalcAsync(hidDev, ct).ConfigureAwait(false);
+    }
+
+    public async Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        if (device.Mode == DeviceConnectionMode.FlintHidBootloader)
+        {
+            return OperationResult.Ok("Already in HP 39GII OSLoader HID mode.");
+        }
+        if (device.Mode != DeviceConnectionMode.FlintHidOs)
+        {
+            return OperationResult.Fail("Reboot to bootloader requires HP 39GII FlintOS HID mode.");
+        }
+        var hidDev = FindFhidDevice(device);
+        if (hidDev is null)
+        {
+            return OperationResult.Fail("HP 39GII FHID device is no longer connected.");
+        }
+        return await _fhid.SendPowerCommandAsync(hidDev, FhidCmd.RebootBootloader,
+            "Rebooting HP 39GII into OSLoader...", ct).ConfigureAwait(false);
+    }
+
+    public async Task<OperationResult> PowerOffAsync(DeviceDescriptor device, CancellationToken ct = default)
+    {
+        if (device.Mode is not (DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader))
+        {
+            return OperationResult.Fail("Power off requires HP 39GII FlintOS HID mode.");
+        }
+        var hidDev = FindFhidDevice(device);
+        if (hidDev is null)
+        {
+            return OperationResult.Fail("HP 39GII FHID device is no longer connected.");
+        }
+        return await _fhid.SendPowerCommandAsync(hidDev, FhidCmd.PowerOff,
+            "Power-off command sent to HP 39GII.", ct).ConfigureAwait(false);
+    }
+
     public async Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
+        {
+            var hidDev = FindFhidDevice(device);
+            if (hidDev is null)
+            {
+                return OperationResult.Fail("HP 39GII FHID device is no longer connected.");
+            }
+            var info = await _fhid.GetInfoAsync(hidDev, ct).ConfigureAwait(false);
+            string fhidSummary =
+                $"FHID v{info.ProtocolVersion >> 8}.{info.ProtocolVersion & 0xFF} | {info.PlatformName} | {info.Stage} | " +
+                $"FW {info.FirmwareVersion} | CPU {info.CpuHz / 1_000_000} MHz | Batt {info.BatteryMv} mV | " +
+                $"Heap {info.HeapFreeBytes / 1024}/{info.HeapTotalBytes / 1024} KiB";
+            _log.Info("HP39GII", fhidSummary);
+            return OperationResult.Ok(fhidSummary);
+        }
         if (device.Mode == DeviceConnectionMode.BootRomHid)
         {
             return OperationResult.Ok("HP 39GII detected in STMP3770 BootROM HID mode (066F:3770). Ready for OSLoader.sb RAM boot.");
         }
         if (device.Mode != DeviceConnectionMode.EdbLoader)
         {
-            return OperationResult.Fail("Probe requires HP 39GII EDB Loader or BootROM mode.");
+            return OperationResult.Fail("Probe requires HP 39GII EDB Loader, FlintOS HID, or BootROM mode.");
         }
 
         await using var transport = await _edbFactory.OpenAsync(device.TransportPath, device.MountPoint, ct).ConfigureAwait(false);
@@ -512,6 +673,13 @@ public sealed class Hp39giiBackend : ICalculatorBackend
             : "PING: PONG | FLASHINFO: unsupported (legacy OSLoader detected; upgrade OSLoader.sb for NAND backup)";
         _log.Info("HP39GII", summary);
         return OperationResult.Ok(summary);
+    }
+
+    private HidDeviceDescriptor? FindFhidDevice(DeviceDescriptor device)
+    {
+        var matches = _hid.Enumerate(FlintHidProtocol.VendorId, FlintHidProtocol.PidHp39giiComposite);
+        return matches.FirstOrDefault(d => string.Equals(d.DevicePath, device.TransportPath, StringComparison.Ordinal))
+            ?? matches.FirstOrDefault();
     }
 
     private async Task<DeviceDescriptor?> WaitForEdbDeviceAsync(TimeSpan timeout, CancellationToken ct)

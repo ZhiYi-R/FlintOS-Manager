@@ -18,4 +18,8 @@ public enum DeviceCapabilities
     FlashPrimeOs = 1 << 11,
     FormatFat = 1 << 12,
     NandSelfTest = 1 << 13,
+    FlintInfo = 1 << 14,
+    RemoteCalc = 1 << 15,
+    OtaFlash = 1 << 16,
+    PowerOff = 1 << 17,
 }

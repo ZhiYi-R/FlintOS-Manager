@@ -11,4 +11,6 @@ public enum DeviceConnectionMode
     PrimeRecoveryMsc = 6,
     PrimeStage2Loader = 7,
     PrimeStage3Os = 8,
+    FlintHidOs = 9,
+    FlintHidBootloader = 10,
 }

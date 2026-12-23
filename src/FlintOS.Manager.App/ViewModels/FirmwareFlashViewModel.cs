@@ -30,10 +30,14 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     public bool Is39giiSelected => !IsPrimeSelected;
     public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } && !IsUnsupportedPrimeG2 && !IsBusy;
     public bool CanFlashPrimeRecovery => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc } && !IsBusy;
+    public bool IsPrimeRecoveryDevice => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc };
     public bool IsPrimeFls2Device => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os };
     public bool CanBootPrimeRam => IsPrimeFls2Device && !IsBusy;
     public bool CanFlashPrimeOs => Device?.HasCapability(DeviceCapabilities.FlashPrimeOs) == true && !IsBusy;
     public bool CanFormatPrimeFat => Device?.HasCapability(DeviceCapabilities.FormatFat) == true && !IsBusy;
+    public bool IsPrimeConfirmDestructive => _pendingPrimeAction is PrimePendingAction.FormatFat or PrimePendingAction.RestoreStock;
+    public bool IsFlashOsPrimary => IsPrimeFls2Device;
+    public bool IsFlashLoaderPrimary => !IsPrimeFls2Device;
 
     private enum PrimePendingAction
     {
@@ -122,10 +126,13 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         ConfirmPrimeActionVisible = false;
         OnPropertyChanged(nameof(CanFlash39gii));
         OnPropertyChanged(nameof(CanFlashPrimeRecovery));
+        OnPropertyChanged(nameof(IsPrimeRecoveryDevice));
         OnPropertyChanged(nameof(IsPrimeFls2Device));
         OnPropertyChanged(nameof(CanBootPrimeRam));
         OnPropertyChanged(nameof(CanFlashPrimeOs));
         OnPropertyChanged(nameof(CanFormatPrimeFat));
+        OnPropertyChanged(nameof(IsFlashOsPrimary));
+        OnPropertyChanged(nameof(IsFlashLoaderPrimary));
     }
 
     public void UpdateProgress(FlashOperationProgress p)
@@ -256,6 +263,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     {
         if (!CanFlashPrimeRecovery) return;
         _pendingPrimeAction = PrimePendingAction.FlashLoader;
+        OnPropertyChanged(nameof(IsPrimeConfirmDestructive));
         ConfirmPrimePrompt = L.ConfirmPrimeFlashPrompt;
         ConfirmPrimeActionVisible = true;
     }
@@ -265,6 +273,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     {
         if (!CanFlashPrimeRecovery) return;
         _pendingPrimeAction = PrimePendingAction.RestoreStock;
+        OnPropertyChanged(nameof(IsPrimeConfirmDestructive));
         ConfirmPrimePrompt = L.ConfirmPrimeRestorePrompt;
         ConfirmPrimeActionVisible = true;
     }
@@ -274,6 +283,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     {
         if (!CanFlashPrimeOs) return;
         _pendingPrimeAction = PrimePendingAction.FlashOs;
+        OnPropertyChanged(nameof(IsPrimeConfirmDestructive));
         ConfirmPrimePrompt = L.ConfirmPrimeFlashOsPrompt;
         ConfirmPrimeActionVisible = true;
     }
@@ -283,6 +293,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     {
         if (!CanFormatPrimeFat) return;
         _pendingPrimeAction = PrimePendingAction.FormatFat;
+        OnPropertyChanged(nameof(IsPrimeConfirmDestructive));
         ConfirmPrimePrompt = L.ConfirmPrimeFormatFatPrompt;
         ConfirmPrimeActionVisible = true;
     }
@@ -291,6 +302,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     private void CancelPrimeAction()
     {
         _pendingPrimeAction = PrimePendingAction.None;
+        OnPropertyChanged(nameof(IsPrimeConfirmDestructive));
         ConfirmPrimeActionVisible = false;
     }
 

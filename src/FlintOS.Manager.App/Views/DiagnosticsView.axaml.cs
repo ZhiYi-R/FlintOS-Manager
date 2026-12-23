@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using FlintOS.Manager.App.ViewModels;
 
 namespace FlintOS.Manager.App.Views;
@@ -35,5 +36,15 @@ public sealed partial class DiagnosticsView : UserControl
         DiagnosticsGrid.Columns[3].Header = _vm.L.ColProduct;
         DiagnosticsGrid.Columns[4].Header = _vm.L.ColMatch;
         DiagnosticsGrid.Columns[5].Header = _vm.L.PathLabel;
+    }
+
+    private async void OnCopyOutputClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || string.IsNullOrWhiteSpace(_vm.ProbeOutput)) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+        {
+            await clipboard.SetTextAsync(_vm.ProbeOutput).ConfigureAwait(true);
+        }
     }
 }

@@ -12,7 +12,10 @@ public sealed record FileRow(
     string Name,
     string KindText,
     string SizeText,
-    string ModifiedText);
+    string ModifiedText)
+{
+    public bool IsDirectory => Entry.IsDirectory;
+}
 
 public sealed partial class FileManagerViewModel : PageViewModelBase
 {
@@ -34,13 +37,35 @@ public sealed partial class FileManagerViewModel : PageViewModelBase
     [ObservableProperty] private bool _canSwitchToMsc;
     public bool ShowHeaderSwitchMsc => CanSwitchToMsc && IsConnected;
     public bool CanModifyFiles => IsConnected && !IsReadOnlyFs;
+    public bool HasSelectedEntry => SelectedEntry is not null;
+    public bool CanOpenSelected => SelectedEntry?.IsDirectory == true;
+    public bool CanDownloadSelected => SelectedEntry is { IsDirectory: false };
+    public bool CanModifySelected => CanModifyFiles && SelectedEntry is not null;
+    public string EmptyHintText => CanSwitchToMsc ? L.NoFileSystemEdbHint : L.NoFileSystemHint;
+
     partial void OnIsConnectedChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowHeaderSwitchMsc));
         OnPropertyChanged(nameof(CanModifyFiles));
+        OnPropertyChanged(nameof(CanModifySelected));
     }
-    partial void OnIsReadOnlyFsChanged(bool value) => OnPropertyChanged(nameof(CanModifyFiles));
-    partial void OnCanSwitchToMscChanged(bool value) => OnPropertyChanged(nameof(ShowHeaderSwitchMsc));
+    partial void OnIsReadOnlyFsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanModifyFiles));
+        OnPropertyChanged(nameof(CanModifySelected));
+    }
+    partial void OnCanSwitchToMscChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowHeaderSwitchMsc));
+        OnPropertyChanged(nameof(EmptyHintText));
+    }
+    partial void OnSelectedEntryChanged(FileRow? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedEntry));
+        OnPropertyChanged(nameof(CanOpenSelected));
+        OnPropertyChanged(nameof(CanDownloadSelected));
+        OnPropertyChanged(nameof(CanModifySelected));
+    }
     [ObservableProperty] private string _currentPath = "/";
     [ObservableProperty] private string _spaceText = string.Empty;
     [ObservableProperty] private double _usedSpacePercent;
@@ -67,7 +92,11 @@ public sealed partial class FileManagerViewModel : PageViewModelBase
         _ = SetDeviceInternalAsync(device);
     }
 
-    public void RefreshLocalizedText() => SetDevice(Device);
+    public void RefreshLocalizedText()
+    {
+        SetDevice(Device);
+        OnPropertyChanged(nameof(EmptyHintText));
+    }
 
     private async Task SetDeviceInternalAsync(DeviceDescriptor? device)
     {

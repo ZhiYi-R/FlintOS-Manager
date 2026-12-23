@@ -1,171 +1,520 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Typography -->
-  <Style Selector="TextBlock.Mono">
-    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
-    <Setter Property="FontSize" Value="13" />
-  </Style>
 
-  <Style Selector="TextBox.Mono">
-    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+  <!-- ====================================================================
+       TYPOGRAPHY
+       ==================================================================== -->
+  <Style Selector="TextBlock.Mono">
+    <Setter Property="FontFamily" Value="SF Mono, JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
     <Setter Property="FontSize" Value="12.5" />
   </Style>
 
+  <Style Selector="TextBox.Mono">
+    <Setter Property="FontFamily" Value="SF Mono, JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
   <Style Selector="SelectableTextBlock.Mono">
-    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontFamily" Value="SF Mono, JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="12.5" />
   </Style>
 
   <Style Selector="TextBlock.MonoLog">
-    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
-    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontFamily" Value="SF Mono, JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="11.5" />
   </Style>
 
   <Style Selector="SelectableTextBlock.MonoLog">
-    <Setter Property="FontFamily" Value="JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
-    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontFamily" Value="SF Mono, JetBrains Mono, Cascadia Mono, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="11.5" />
   </Style>
 
   <Style Selector="TextBlock.PageTitle">
-    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.FrameTitle">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.FrameDesc">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgMutedBrush}" />
   </Style>
 
   <Style Selector="TextBlock.SectionTitle">
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.NavGroupLabel">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgSubtleBrush}" />
+    <Setter Property="Margin" Value="10,4,10,4" />
   </Style>
 
   <Style Selector="TextBlock.FieldLabel">
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
+  <Style Selector="TextBlock.KvKey">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgMutedBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.KvVal">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+
   <Style Selector="TextBlock.Muted">
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgMutedBrush}" />
   </Style>
 
-  <!-- Surfaces -->
+  <!-- ====================================================================
+       SIGNATURE COSS UI FRAME & FRAMEPANEL SURFACES
+       ==================================================================== -->
+  <Style Selector="Border.Frame">
+    <Setter Property="Background" Value="{DynamicResource CossFrameBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+
+  <Style Selector="Border.FramePanel">
+    <Setter Property="Background" Value="{DynamicResource CossCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="BoxShadow" Value="{DynamicResource CossShadowPanel}" />
+  </Style>
+
+  <!-- Backward-compatible Card class aligned with FramePanel -->
   <Style Selector="Border.Card">
-    <Setter Property="Background" Value="{DynamicResource SemiColorBackground1}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="Background" Value="{DynamicResource CossCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="20" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="BoxShadow" Value="{DynamicResource CossShadowPanel}" />
+    <Setter Property="Padding" Value="16" />
   </Style>
 
-  <Style Selector="Border.BannerWarn">
-    <Setter Property="Background" Value="#14F59E0B" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorWarning}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="4" />
+  <Style Selector="Border.PropRow">
+    <Setter Property="Padding" Value="14,10" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+
+  <Style Selector="Border.PropRowLast">
+    <Setter Property="Padding" Value="14,10" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="Border.InsetStrip">
+    <Setter Property="Background" Value="{DynamicResource CossInsetBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="14,8" />
+  </Style>
+
+  <Style Selector="Border.TerminalBox">
+    <Setter Property="Background" Value="{DynamicResource CossTerminalBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="Padding" Value="14,10" />
   </Style>
 
-  <!-- High-contrast Primary CTA -->
+  <Style Selector="Border.Kbd">
+    <Setter Property="Background" Value="{DynamicResource CossCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1,1,1,2" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+
+  <Style Selector="Border.HintTile">
+    <Setter Property="Background" Value="{DynamicResource CossCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+
+  <!-- Inline Callouts (Warning & Destructive tiers) -->
+  <Style Selector="Border.BannerWarn">
+    <Setter Property="Background" Value="{DynamicResource CossWarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossWarningBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Padding" Value="14,9" />
+  </Style>
+
+  <Style Selector="Border.BannerWarn.danger">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.BannerDanger">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Padding" Value="14,9" />
+  </Style>
+
+  <!-- ====================================================================
+       SEMANTIC BADGES & STATUS PILLS
+       ==================================================================== -->
+  <Style Selector="Border.Badge">
+    <Setter Property="Background" Value="{DynamicResource CossFrameBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.Badge.pill">
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="9,2" />
+  </Style>
+  <Style Selector="Border.Badge.info">
+    <Setter Property="Background" Value="{DynamicResource CossInfoSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossInfoBorderBrush}" />
+  </Style>
+  <Style Selector="Border.Badge.success">
+    <Setter Property="Background" Value="{DynamicResource CossSuccessSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossSuccessBorderBrush}" />
+  </Style>
+  <Style Selector="Border.Badge.warning">
+    <Setter Property="Background" Value="{DynamicResource CossWarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossWarningBorderBrush}" />
+  </Style>
+  <Style Selector="Border.Badge.danger">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveBorderBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.BadgeText">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgSecondaryBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.BadgeText.info">
+    <Setter Property="Foreground" Value="{DynamicResource CossInfoFgBrush}" />
+  </Style>
+  <Style Selector="TextBlock.BadgeText.success">
+    <Setter Property="Foreground" Value="{DynamicResource CossSuccessFgBrush}" />
+  </Style>
+  <Style Selector="TextBlock.BadgeText.warning">
+    <Setter Property="Foreground" Value="{DynamicResource CossWarningFgBrush}" />
+  </Style>
+  <Style Selector="TextBlock.BadgeText.danger">
+    <Setter Property="Foreground" Value="{DynamicResource CossDestructiveFgBrush}" />
+  </Style>
+
+  <!-- Connection status dot -->
+  <Style Selector="Ellipse.StatusDot">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="Fill" Value="{DynamicResource CossFgSubtleBrush}" />
+  </Style>
+  <Style Selector="Ellipse.StatusDot.info">
+    <Setter Property="Fill" Value="{DynamicResource CossInfoBrush}" />
+  </Style>
+  <Style Selector="Ellipse.StatusDot.success">
+    <Setter Property="Fill" Value="{DynamicResource CossSuccessBrush}" />
+  </Style>
+  <Style Selector="Ellipse.StatusDot.warning">
+    <Setter Property="Fill" Value="{DynamicResource CossWarningBrush}" />
+  </Style>
+  <Style Selector="Ellipse.StatusDot.danger">
+    <Setter Property="Fill" Value="{DynamicResource CossDestructiveBrush}" />
+  </Style>
+
+  <!-- Log level semantic colors -->
+  <Style Selector="TextBlock.LogLevel">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource CossInfoFgBrush}" />
+  </Style>
+  <Style Selector="TextBlock.LogLevel.warn">
+    <Setter Property="Foreground" Value="{DynamicResource CossWarningFgBrush}" />
+  </Style>
+  <Style Selector="TextBlock.LogLevel.err">
+    <Setter Property="Foreground" Value="{DynamicResource CossDestructiveFgBrush}" />
+  </Style>
+
+  <!-- ====================================================================
+       COSS UI BUTTON VARIANTS
+       ==================================================================== -->
+  <!-- Primary Ink CTA (coss ui default) -->
   <Style Selector="Button.PrimaryAction">
-    <Setter Property="Background" Value="#1D64D8" />
-    <Setter Property="Foreground" Value="#FFFFFF" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="Background" Value="{DynamicResource CossPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossPrimaryFgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossPrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="12.5" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="Button.PrimaryAction:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#1A56B8" />
-    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Background" Value="{DynamicResource CossPrimaryHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossPrimaryHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossPrimaryFgBrush}" />
   </Style>
   <Style Selector="Button.PrimaryAction:pressed /template/ ContentPresenter">
-    <Setter Property="Background" Value="#154696" />
-    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Background" Value="{DynamicResource CossPrimaryPressedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossPrimaryPressedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossPrimaryFgBrush}" />
   </Style>
   <Style Selector="Button.PrimaryAction:disabled /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SemiColorFill1}" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="Background" Value="{DynamicResource CossControlDisabledBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
+  </Style>
+
+  <!-- Tactile Outline Button (coss ui outline) -->
+  <Style Selector="Button.OutlineAction">
+    <Setter Property="Background" Value="{DynamicResource CossControlBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="11,5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.OutlineAction:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossControlHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.OutlineAction:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossControlPressedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.OutlineAction:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossControlDisabledBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
+  </Style>
+
+  <!-- Destructive Solid (Final danger confirmation) -->
+  <Style Selector="Button.DestructiveAction">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.DestructiveAction:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.DestructiveAction:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossDestructivePressedBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.DestructiveAction:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossControlDisabledBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
+  </Style>
+
+  <!-- Destructive Outline (Format FAT16 / Restore Stock / Restore / Cancel) -->
+  <Style Selector="Button.DestructiveOutline">
+    <Setter Property="Background" Value="{DynamicResource CossControlBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossDestructiveFgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.DestructiveOutline:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossDestructiveBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossDestructiveFgBrush}" />
+  </Style>
+  <Style Selector="Button.DestructiveOutline:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossControlDisabledBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
   </Style>
 
   <!-- Restrained neutral ghost buttons -->
   <Style Selector="Button.Ghost">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText1}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgSecondaryBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FontSize" Value="12.5" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
   <Style Selector="Button.Ghost:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SemiColorFill0}" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="Background" Value="{DynamicResource CossControlHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
   </Style>
   <Style Selector="Button.Ghost:pressed /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SemiColorFill1}" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="Background" Value="{DynamicResource CossControlPressedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
   </Style>
   <Style Selector="Button.Ghost:disabled /template/ ContentPresenter">
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
-    <Setter Property="Opacity" Value="0.6" />
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
+    <Setter Property="Background" Value="Transparent" />
   </Style>
 
-  <!-- Segmented control -->
+  <!-- Destructive Ghost (Delete in File toolbar) -->
+  <Style Selector="Button.DestructiveGhost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource CossDestructiveFgBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.DestructiveGhost:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossDestructiveSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossDestructiveFgBrush}" />
+  </Style>
+  <Style Selector="Button.DestructiveGhost:disabled /template/ ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Compact button modifier -->
+  <Style Selector="Button.Compact">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <!-- Segmented control (Apple precision pill + coss surface) -->
   <Style Selector="Border.Segmented">
-    <Setter Property="Background" Value="{DynamicResource SemiColorFill0}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="Background" Value="{DynamicResource CossFrameBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="5" />
-    <Setter Property="Padding" Value="2" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Padding" Value="3" />
   </Style>
   <Style Selector="Button.SegActive">
-    <Setter Property="Background" Value="{DynamicResource SemiColorBackground1}" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="Background" Value="{DynamicResource CossCardBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="3" />
-    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="MinHeight" Value="26" />
     <Setter Property="FontWeight" Value="Medium" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="Button.SegInactive">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgMutedBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="3" />
-    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="MinHeight" Value="26" />
     <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="Button.SegInactive:pointerover /template/ ContentPresenter">
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
   </Style>
 
-  <!-- Disabled TextBox stays visibly bounded in Light and Dark mode -->
-  <Style Selector="TextBox:disabled">
-    <Setter Property="Background" Value="{DynamicResource SemiColorFill0}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+  <!-- ====================================================================
+       INPUTS, COMBOBOX, PROGRESSBAR
+       ==================================================================== -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource CossControlBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox:disabled">
+    <Setter Property="Background" Value="{DynamicResource CossControlDisabledBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource CossControlDisabledFgBrush}" />
   </Style>
   <Style Selector="TextBox:disabled /template/ Border">
-    <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
 
-  <!-- Clean DataGrid embedded inside Card: no double outer border, no cell focus box, tight padding, single-line cells -->
-  <Style Selector="Border.Card DataGrid">
+  <Style Selector="ComboBox">
+    <Setter Property="Background" Value="{DynamicResource CossControlBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="MinHeight" Value="31" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Background" Value="{DynamicResource CossInsetBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossPrimaryBrush}" />
+    <Setter Property="CornerRadius" Value="999" />
+  </Style>
+  <Style Selector="ProgressBar.InfoProgress">
+    <Setter Property="Foreground" Value="{DynamicResource CossInfoBrush}" />
+  </Style>
+
+  <!-- ====================================================================
+       CARD TABLE (<Table variant="card"> inside FramePanel)
+       ==================================================================== -->
+  <Style Selector="Border.FramePanel DataGrid, Border.Card DataGrid">
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="RowHeight" Value="36" />
-    <Setter Property="ColumnHeaderHeight" Value="34" />
+    <Setter Property="RowHeight" Value="35" />
+    <Setter Property="ColumnHeaderHeight" Value="32" />
+    <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource CossBorderSubtleBrush}" />
+    <Setter Property="VerticalGridLinesBrush" Value="Transparent" />
   </Style>
   <Style Selector="DataGridColumnHeader">
-    <Setter Property="Padding" Value="10,0" />
-    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Background" Value="{DynamicResource CossInsetBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgMutedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="DataGridCell">
-    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Padding" Value="12,0" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Template">
@@ -192,23 +541,38 @@
     <Setter Property="TextWrapping" Value="NoWrap" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
+  <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+    <Setter Property="Fill" Value="{DynamicResource CossRowSelectedBrush}" />
+  </Style>
 
-  <!-- Sidebar Nav List -->
+  <!-- ====================================================================
+       SIDEBAR NAVIGATION (Apple calm + coss elevated active pill)
+       ==================================================================== -->
   <Style Selector="ListBox.NavList">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="Padding" Value="0" />
   </Style>
   <Style Selector="ListBox.NavList ListBoxItem">
-    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="Padding" Value="10,7" />
     <Setter Property="Margin" Value="0,1" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText1}" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgSecondaryBrush}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinHeight" Value="34" />
+  </Style>
+  <Style Selector="ListBox.NavList ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossControlHoverBrush}" />
   </Style>
   <Style Selector="ListBox.NavList ListBoxItem:selected">
-    <Setter Property="Background" Value="{DynamicResource SemiColorFill1}" />
-    <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
-    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Background" Value="{DynamicResource CossNavActiveBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CossBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CossFgPrimaryBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="ListBox.NavList ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CossNavActiveBgBrush}" />
   </Style>
 </Styles>

@@ -1,83 +1,318 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+             xmlns:svc="using:FlintOS.Manager.App.Services"
+             xmlns:ctrl="using:FlintOS.Manager.App.Controls"
              x:Class="FlintOS.Manager.App.Views.OverviewView"
              x:DataType="vm:OverviewViewModel">
-  <Grid RowDefinitions="Auto,*" RowSpacing="16">
+  <UserControl.Styles>
+    <Style Selector="Border.MemSeg">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="Background" Value="{DynamicResource CossInfoBrush}" />
+    </Style>
+    <Style Selector="Border.MemSeg.warn">
+      <Setter Property="Background" Value="{DynamicResource CossWarningBrush}" />
+    </Style>
+    <Style Selector="Border.MemSeg.primary">
+      <Setter Property="Background" Value="{DynamicResource CossPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.MemSeg.subtle">
+      <Setter Property="Background" Value="{DynamicResource CossFgSubtleBrush}" />
+    </Style>
+    <Style Selector="Border.MemSeg.success">
+      <Setter Property="Background" Value="{DynamicResource CossSuccessBrush}" />
+    </Style>
+
+    <Style Selector="Border.LegendDot">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource CossInfoBrush}" />
+    </Style>
+    <Style Selector="Border.LegendDot.warn">
+      <Setter Property="Background" Value="{DynamicResource CossWarningBrush}" />
+    </Style>
+    <Style Selector="Border.LegendDot.primary">
+      <Setter Property="Background" Value="{DynamicResource CossPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.LegendDot.subtle">
+      <Setter Property="Background" Value="{DynamicResource CossFgSubtleBrush}" />
+    </Style>
+    <Style Selector="Border.LegendDot.success">
+      <Setter Property="Background" Value="{DynamicResource CossSuccessBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <!-- Page Header -->
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <TextBlock Classes="PageTitle" Text="{Binding L.NavOverview}" VerticalAlignment="Center" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasDevice}">
         <Button Content="{Binding L.EnterMsc}"
                 Command="{Binding SwitchToMscCommand}"
-                Theme="{DynamicResource OutlineButton}"
+                Classes="OutlineAction Compact"
                 IsVisible="{Binding CanSwitchMsc}" />
         <Button Content="{Binding L.EnterBootloader}"
                 Command="{Binding RebootToBootloaderCommand}"
-                Theme="{DynamicResource OutlineButton}"
+                Classes="OutlineAction Compact"
                 IsVisible="{Binding CanRebootBootloader}" />
         <Button Content="{Binding L.Reboot}"
                 Command="{Binding RebootCommand}"
-                Theme="{DynamicResource OutlineButton}"
+                Classes="OutlineAction Compact"
                 IsVisible="{Binding CanReboot}" />
       </StackPanel>
     </Grid>
 
-    <!-- Calm Disconnected State -->
-    <Border Grid.Row="1" Classes="Card" IsVisible="{Binding !HasDevice}" Padding="40" VerticalAlignment="Top">
-      <StackPanel HorizontalAlignment="Center" Spacing="16">
-        <TextBlock Text="{Binding L.NoDevicePlaceholder}"
-                   FontSize="16"
-                   FontWeight="Medium"
-                   Foreground="{DynamicResource SemiColorText0}"
-                   HorizontalAlignment="Center" />
-        <Button Content="{Binding L.RefreshDevices}"
-                Command="{Binding RefreshCommand}"
-                Classes="PrimaryAction"
-                HorizontalAlignment="Center"
-                Padding="20,8" />
-        <TextBlock Classes="Mono Muted"
-                   Text="{Binding L.OfflineHints}"
-                   HorizontalAlignment="Center" />
+    <!-- Calm Disconnected Onboarding Frame -->
+    <Border Grid.Row="1" Classes="Frame" IsVisible="{Binding !HasDevice}" VerticalAlignment="Top">
+      <StackPanel Spacing="6">
+        <Border Classes="FramePanel" Padding="36,34">
+          <StackPanel HorizontalAlignment="Center" Spacing="14">
+            <Border Width="44" Height="44"
+                    CornerRadius="11"
+                    Background="{DynamicResource CossFrameBrush}"
+                    BorderBrush="{DynamicResource CossBorderBrush}"
+                    BorderThickness="1"
+                    HorizontalAlignment="Center">
+              <PathIcon Width="20" Height="20"
+                        Data="{Binding Source={x:Static vm:UiIcons.Calculator}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                        Foreground="{DynamicResource CossFgMutedBrush}" />
+            </Border>
+            <StackPanel Spacing="4" HorizontalAlignment="Center">
+              <TextBlock Text="{Binding L.NoDeviceTitle}"
+                         FontSize="15"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource CossFgPrimaryBrush}"
+                         HorizontalAlignment="Center" />
+              <TextBlock Classes="Muted"
+                         Text="{Binding L.NoDeviceSubtitle}"
+                         HorizontalAlignment="Center" />
+            </StackPanel>
+            <Button Content="{Binding L.RefreshDevices}"
+                    Command="{Binding RefreshCommand}"
+                    Classes="PrimaryAction"
+                    HorizontalAlignment="Center"
+                    Padding="18,6" />
+          </StackPanel>
+        </Border>
+
+        <!-- Dual Hardware Keycap Quick Reference -->
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="6" Margin="2,2,2,2">
+          <Border Grid.Column="0" Classes="HintTile">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Text="HP 39GII" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource CossFgPrimaryBrush}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Border Classes="Kbd"><TextBlock Classes="Mono" FontSize="10.5" FontWeight="SemiBold" Text="ON" /></Border>
+                <TextBlock Text="+" FontSize="11" Foreground="{DynamicResource CossFgMutedBrush}" VerticalAlignment="Center" />
+                <Border Classes="Kbd"><TextBlock Classes="Mono" FontSize="10.5" FontWeight="SemiBold" Text="C" /></Border>
+                <TextBlock Text="/" FontSize="11" Foreground="{DynamicResource CossFgSubtleBrush}" Margin="2,0" VerticalAlignment="Center" />
+                <Border Classes="Kbd"><TextBlock Classes="Mono" FontSize="10.5" FontWeight="SemiBold" Text="ON" /></Border>
+                <TextBlock Text="+" FontSize="11" Foreground="{DynamicResource CossFgMutedBrush}" VerticalAlignment="Center" />
+                <Border Classes="Kbd"><TextBlock Classes="Mono" FontSize="10.5" FontWeight="SemiBold" Text="F5" /></Border>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Column="1" Classes="HintTile">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Text="HP Prime Rev.C" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource CossFgPrimaryBrush}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Border Classes="Kbd"><TextBlock Classes="Mono" FontSize="10.5" FontWeight="SemiBold" Text="Symb" /></Border>
+                <TextBlock Text="+" FontSize="11" Foreground="{DynamicResource CossFgMutedBrush}" VerticalAlignment="Center" />
+                <Border Classes="Kbd"><TextBlock Classes="Mono" FontSize="10.5" FontWeight="SemiBold" Text="Reset" /></Border>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
       </StackPanel>
     </Border>
 
-    <!-- Connected State -->
-    <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="16" IsVisible="{Binding HasDevice}" VerticalAlignment="Top">
-      <Border Grid.Row="0" Classes="Card">
-        <Grid ColumnDefinitions="72,*,72,*" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="16">
-          <TextBlock Grid.Row="0" Grid.Column="0" Classes="FieldLabel" Text="{Binding L.Model}" />
-          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ModelText}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-          <TextBlock Grid.Row="0" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.Mode}" />
-          <TextBlock Grid.Row="0" Grid.Column="3" Classes="Mono" Text="{Binding ModeText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+    <!-- Connected Hardware Overview -->
+    <ScrollViewer Grid.Row="1"
+                  IsVisible="{Binding HasDevice}"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="14" Margin="0,0,4,0">
+        <!-- G2 Incompatibility Banner -->
+        <Border Classes="BannerDanger" IsVisible="{Binding IsUnsupportedPrimeG2}">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Classes="Badge danger">
+              <TextBlock Classes="Mono BadgeText danger" Text="G2 BLOCKED" />
+            </Border>
+            <TextBlock Text="{Binding L.PrimeG2Warning}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
 
-          <TextBlock Grid.Row="1" Grid.Column="0" Classes="FieldLabel" Text="VID:PID" />
-          <TextBlock Grid.Row="1" Grid.Column="1" Classes="Mono" Text="{Binding VidPidText}" FontSize="13" />
-          <TextBlock Grid.Row="1" Grid.Column="2" Classes="FieldLabel" Text="{Binding L.PathLabel}" />
-          <TextBlock Grid.Row="1" Grid.Column="3" Classes="Mono" Text="{Binding PathText}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PathText}" />
-        </Grid>
-      </Border>
+        <!-- Device Identity Frame -->
+        <Border Classes="Frame">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="Auto,*" Margin="12,7,10,5" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="FrameTitle" Text="{Binding ModelText}" VerticalAlignment="Center" />
+                <Border Classes="Badge"
+                        Classes.info="{Binding IsModeInfo}"
+                        Classes.success="{Binding IsModeSuccess}"
+                        Classes.warning="{Binding IsModeWarning}"
+                        Classes.danger="{Binding IsModeDanger}">
+                  <TextBlock Classes="BadgeText"
+                             Classes.info="{Binding IsModeInfo}"
+                             Classes.success="{Binding IsModeSuccess}"
+                             Classes.warning="{Binding IsModeWarning}"
+                             Classes.danger="{Binding IsModeDanger}"
+                             Text="{Binding ModeText}" />
+                </Border>
+              </StackPanel>
 
-      <Border Grid.Row="1" Classes="Card" Padding="0" ClipToBounds="True">
-        <StackPanel>
-          <TextBlock Classes="SectionTitle" Text="{Binding L.PartitionsTitle}" Margin="20,16,20,10" />
-          <DataGrid x:Name="PartitionsGrid"
-                    ItemsSource="{Binding Partitions}"
-                    AutoGenerateColumns="False"
-                    IsReadOnly="True"
-                    GridLinesVisibility="Horizontal"
-                    HorizontalScrollBarVisibility="Auto"
-                    CanUserReorderColumns="False"
-                    MaxHeight="360">
-            <DataGrid.Columns>
-              <DataGridTextColumn Header="分区" Binding="{Binding Name}" Width="1.5*" MinWidth="150" />
-              <DataGridTextColumn Header="块范围" Binding="{Binding BlockRange}" Width="105" />
-              <DataGridTextColumn Header="起始页" Binding="{Binding StartPage}" Width="95" />
-              <DataGridTextColumn Header="容量" Binding="{Binding SizeText}" Width="110" />
-              <DataGridTextColumn Header="属性" Binding="{Binding Protection}" Width="88" />
-            </DataGrid.Columns>
-          </DataGrid>
-        </StackPanel>
-      </Border>
-    </Grid>
+              <ItemsControl Grid.Column="1" ItemsSource="{Binding CapabilityTags}" HorizontalAlignment="Right">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Border Classes="Badge" Margin="4,1,0,1" Padding="6,1">
+                      <TextBlock Classes="Mono BadgeText" FontSize="10" Text="{Binding}" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
+
+            <Border Classes="FramePanel" ClipToBounds="True">
+              <Grid ColumnDefinitions="*,1,*,1,*,1,1.5*">
+                <StackPanel Grid.Column="0" Margin="14,10" Spacing="3">
+                  <TextBlock Classes="KvKey" Text="{Binding L.Model}" />
+                  <TextBlock Classes="KvVal" Text="{Binding ModelText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Rectangle Grid.Column="1" Fill="{DynamicResource CossBorderSubtleBrush}" />
+
+                <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+                  <TextBlock Classes="KvKey" Text="{Binding L.Mode}" />
+                  <TextBlock Classes="KvVal Mono" Text="{Binding ModeText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Rectangle Grid.Column="3" Fill="{DynamicResource CossBorderSubtleBrush}" />
+
+                <StackPanel Grid.Column="4" Margin="14,10" Spacing="3">
+                  <TextBlock Classes="KvKey" Text="VID:PID" />
+                  <TextBlock Classes="KvVal Mono" Text="{Binding VidPidText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Rectangle Grid.Column="5" Fill="{DynamicResource CossBorderSubtleBrush}" />
+
+                <StackPanel Grid.Column="6" Margin="14,10" Spacing="3">
+                  <TextBlock Classes="KvKey" Text="{Binding L.PathLabel}" />
+                  <TextBlock Classes="KvVal Mono" Text="{Binding PathText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PathText}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- NAND Flash Memory Map + Partition Table Frame -->
+        <Border Classes="Frame">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" Margin="12,7,12,5">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="FrameTitle" Text="{Binding L.PartitionsTitle}" VerticalAlignment="Center" />
+                <Border Classes="Badge" Padding="6,1" IsVisible="{Binding FlashSummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Classes="Mono BadgeText" FontSize="10.5" Text="{Binding FlashSummaryText}" />
+                </Border>
+              </StackPanel>
+              <TextBlock Grid.Column="1" Classes="Mono FrameDesc" Text="{Binding FlashDetailText}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Border Classes="FramePanel" ClipToBounds="True">
+              <StackPanel>
+                <!-- Proportional Memory Map Bar + Legend -->
+                <Border Padding="14,11"
+                        BorderBrush="{DynamicResource CossBorderSubtleBrush}"
+                        BorderThickness="0,0,0,1">
+                  <StackPanel Spacing="8">
+                    <Border Background="{DynamicResource CossInsetBrush}"
+                            BorderBrush="{DynamicResource CossBorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="999"
+                            Padding="2">
+                      <ItemsControl ItemsSource="{Binding Partitions}" Height="8">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <ctrl:ProportionalBarPanel Spacing="2" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:PartitionRow">
+                            <Border Classes="MemSeg"
+                                    Classes.warn="{Binding IsWarnTone}"
+                                    Classes.primary="{Binding IsPrimaryTone}"
+                                    Classes.subtle="{Binding IsSubtleTone}"
+                                    Classes.success="{Binding IsSuccessTone}"
+                                    ctrl:ProportionalBarPanel.Weight="{Binding VisualWeight}"
+                                    ToolTip.Tip="{Binding Name}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding Partitions}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PartitionRow">
+                          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,14,2" VerticalAlignment="Center">
+                            <Border Classes="LegendDot"
+                                    Classes.warn="{Binding IsWarnTone}"
+                                    Classes.primary="{Binding IsPrimaryTone}"
+                                    Classes.subtle="{Binding IsSubtleTone}"
+                                    Classes.success="{Binding IsSuccessTone}" />
+                            <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource CossFgSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Classes="Mono" Text="{Binding SizeText}" FontSize="10.5" Foreground="{DynamicResource CossFgSubtleBrush}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <!-- Partition Table -->
+                <DataGrid x:Name="PartitionsGrid"
+                          ItemsSource="{Binding Partitions}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalScrollBarVisibility="Auto"
+                          CanUserReorderColumns="False"
+                          MaxHeight="280">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="分区" Binding="{Binding Name}" Width="1.5*" MinWidth="145" />
+                    <DataGridTextColumn Header="块范围" Binding="{Binding BlockRange}" Width="96" />
+                    <DataGridTextColumn Header="起始页" Binding="{Binding StartPage}" Width="90" />
+                    <DataGridTextColumn Header="容量" Binding="{Binding SizeText}" Width="105" />
+                    <DataGridTemplateColumn Header="属性" Width="92">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="vm:PartitionRow">
+                          <Border Classes="Badge"
+                                  Classes.warning="{Binding IsProtected}"
+                                  HorizontalAlignment="Left"
+                                  Padding="6,1">
+                            <TextBlock Classes="BadgeText"
+                                       Classes.warning="{Binding IsProtected}"
+                                       FontSize="10.5"
+                                       Text="{Binding Protection}" />
+                          </Border>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                  </DataGrid.Columns>
+                </DataGrid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>

@@ -24,6 +24,8 @@ public static class ServiceRegistration
 
         services.AddSingleton<StoragePickerService>();
         services.AddSingleton<IStoragePickerService>(sp => sp.GetRequiredService<StoragePickerService>());
+        services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
+        services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<LocalizationService>();
 
         services.AddSingleton<OverviewViewModel>();

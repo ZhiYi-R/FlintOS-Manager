@@ -27,10 +27,18 @@ public sealed partial class DiagnosticsViewModel : PageViewModelBase
     [ObservableProperty] private string _probeOutput = string.Empty;
 
     public bool HasProbeOutput => !string.IsNullOrWhiteSpace(ProbeOutput);
+    public bool IsProbePass => HasProbeOutput && ProbeOutput.Contains("PASS", StringComparison.OrdinalIgnoreCase);
+    public bool IsProbeFail => HasProbeOutput && !IsProbePass && ProbeOutput.Contains("FAIL", StringComparison.OrdinalIgnoreCase);
     public bool ShowNandSelfTest => Device?.HasCapability(DeviceCapabilities.NandSelfTest) == true;
     public bool CanRunNandSelfTest => ShowNandSelfTest && !IsBusy;
+    public bool CanProbeDevice => Device is not null && !IsBusy;
+    public string EntryCountText => Entries.Count.ToString();
 
-    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanRunNandSelfTest));
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRunNandSelfTest));
+        OnPropertyChanged(nameof(CanProbeDevice));
+    }
 
     private const string UdevRulesContent = """
 # FlintOS Manager Linux udev rules
@@ -60,15 +68,22 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="2441", MODE="0666
         _picker = picker;
         _log = log;
         L = loc;
+        Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(EntryCountText));
     }
 
-    partial void OnProbeOutputChanged(string value) => OnPropertyChanged(nameof(HasProbeOutput));
+    partial void OnProbeOutputChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasProbeOutput));
+        OnPropertyChanged(nameof(IsProbePass));
+        OnPropertyChanged(nameof(IsProbeFail));
+    }
 
     public void SetDevice(DeviceDescriptor? device)
     {
         Device = device;
         OnPropertyChanged(nameof(ShowNandSelfTest));
         OnPropertyChanged(nameof(CanRunNandSelfTest));
+        OnPropertyChanged(nameof(CanProbeDevice));
     }
 
     public void RefreshLocalizedText() => SetDevice(Device);

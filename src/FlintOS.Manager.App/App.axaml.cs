@@ -26,6 +26,7 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var mainVm = Services.GetRequiredService<MainWindowViewModel>();
+            mainVm.RestorePersistedSettings();
             var window = new MainWindow { DataContext = mainVm };
             var picker = Services.GetRequiredService<StoragePickerService>();
             picker.AttachWindow(window);

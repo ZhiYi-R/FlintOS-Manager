@@ -9,7 +9,7 @@
         Title="FlintOS Manager"
         Width="1120" Height="720"
         MinWidth="920" MinHeight="600"
-        Background="{DynamicResource SemiColorBackground0}">
+        Background="{DynamicResource CossBackgroundBrush}">
 
   <Window.DataTemplates>
     <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
@@ -29,62 +29,111 @@
     </DataTemplate>
   </Window.DataTemplates>
 
-  <Grid ColumnDefinitions="196,*" RowDefinitions="52,*,Auto,34">
-    <!-- Left Navigation Rail -->
+  <Grid ColumnDefinitions="216,*" RowDefinitions="52,*,Auto,34">
+    <!-- Left Navigation Rail (Apple calm grouping + coss elevated active pill) -->
     <Border Grid.RowSpan="4"
             Grid.Column="0"
-            Background="{DynamicResource SemiColorBackground1}"
-            BorderBrush="{DynamicResource SemiColorBorder}"
+            Background="{DynamicResource CossSidebarBrush}"
+            BorderBrush="{DynamicResource CossBorderBrush}"
             BorderThickness="0,0,1,0">
       <Grid RowDefinitions="52,*,34">
+        <!-- Brand Header -->
         <Border Grid.Row="0"
-                Padding="16,0"
-                BorderBrush="{DynamicResource SemiColorBorder}"
+                Padding="14,0"
+                BorderBrush="{DynamicResource CossBorderSubtleBrush}"
                 BorderThickness="0,0,0,1">
-          <TextBlock Text="FlintOS Manager"
-                     FontSize="15"
-                     FontWeight="SemiBold"
-                     VerticalAlignment="Center"
-                     Foreground="{DynamicResource SemiColorText0}" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+            <Border Grid.Column="0"
+                    Width="24" Height="24"
+                    CornerRadius="6"
+                    Background="{DynamicResource CossPrimaryBrush}"
+                    VerticalAlignment="Center">
+              <PathIcon Width="13" Height="13"
+                        Data="{Binding Source={x:Static vm:UiIcons.Chip}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                        Foreground="{DynamicResource CossPrimaryFgBrush}" />
+            </Border>
+            <TextBlock Grid.Column="1"
+                       Text="FlintOS Manager"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource CossFgPrimaryBrush}" />
+            <Border Grid.Column="2" Classes="Badge" Padding="4,1" CornerRadius="5">
+              <TextBlock Classes="Mono BadgeText" FontSize="9.5" Text="0.1" />
+            </Border>
+          </Grid>
         </Border>
 
-        <ListBox Grid.Row="1"
-                 Classes="NavList"
-                 ItemsSource="{Binding NavItems}"
-                 SelectedItem="{Binding SelectedNavItem}">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:NavItem">
-              <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <PathIcon Width="16" Height="16"
-                          Data="{Binding IconData, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
-                          Foreground="{DynamicResource SemiColorText1}" />
-                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <!-- Grouped Sidebar Navigation -->
+        <StackPanel Grid.Row="1" Margin="10,12,10,8" Spacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="NavGroupLabel" Text="{Binding L.NavGroupDevice}" />
+            <ListBox Classes="NavList"
+                     ItemsSource="{Binding DeviceNavItems}"
+                     SelectedItem="{Binding SelectedDeviceNavItem}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NavItem">
+                  <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <PathIcon Width="15" Height="15"
+                              Data="{Binding IconData, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                              Foreground="{DynamicResource CossFgMutedBrush}" />
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
 
+          <StackPanel Spacing="2">
+            <TextBlock Classes="NavGroupLabel" Text="{Binding L.NavGroupTools}" />
+            <ListBox Classes="NavList"
+                     ItemsSource="{Binding ToolNavItems}"
+                     SelectedItem="{Binding SelectedToolNavItem}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NavItem">
+                  <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <PathIcon Width="15" Height="15"
+                              Data="{Binding IconData, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                              Foreground="{DynamicResource CossFgMutedBrush}" />
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Footer Controls (Theme + Language) -->
         <Border Grid.Row="2"
-                BorderBrush="{DynamicResource SemiColorBorder}"
+                BorderBrush="{DynamicResource CossBorderBrush}"
                 BorderThickness="0,1,0,0">
           <Grid ColumnDefinitions="*,1,*">
             <Button Grid.Column="0"
-                    Content="{Binding ThemeToggleLabel}"
                     Command="{Binding ToggleThemeCommand}"
                     Classes="Ghost"
-                    FontSize="12"
+                    FontSize="11.5"
                     CornerRadius="0"
+                    Padding="4,0"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center" />
-            <Rectangle Grid.Column="1" Fill="{DynamicResource SemiColorBorder}" Margin="0,7" />
+                    VerticalContentAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <PathIcon Width="12" Height="12"
+                          Data="{Binding ThemeIconData, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                          Foreground="{DynamicResource CossFgMutedBrush}" />
+                <TextBlock Text="{Binding ThemeToggleLabel}" FontSize="11.5" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Rectangle Grid.Column="1" Fill="{DynamicResource CossBorderBrush}" Margin="0,8" />
             <Button Grid.Column="2"
                     Content="{Binding L.LanguageToggle}"
                     Command="{Binding ToggleLanguageCommand}"
                     Classes="Ghost"
-                    FontSize="12"
+                    FontSize="11.5"
                     CornerRadius="0"
+                    Padding="4,0"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
@@ -94,57 +143,76 @@
       </Grid>
     </Border>
 
-    <!-- Top Device Bar -->
+    <!-- Top Hardware Context Bar -->
     <Border Grid.Row="0"
             Grid.Column="1"
-            Background="{DynamicResource SemiColorBackground1}"
-            BorderBrush="{DynamicResource SemiColorBorder}"
+            Background="{DynamicResource CossBackgroundBrush}"
+            BorderBrush="{DynamicResource CossBorderBrush}"
             BorderThickness="0,0,0,1"
             Padding="20,0">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
         <Ellipse Grid.Column="0"
-                 Width="8" Height="8"
-                 Margin="0,0,12,0"
-                 VerticalAlignment="Center"
-                 Fill="{Binding ConnectionDotBrush}" />
+                 Classes="StatusDot"
+                 Classes.info="{Binding IsToneInfo}"
+                 Classes.success="{Binding IsToneSuccess}"
+                 Classes.warning="{Binding IsToneWarning}"
+                 Classes.danger="{Binding IsToneDanger}"
+                 Margin="0,0,10,0"
+                 VerticalAlignment="Center" />
 
         <ComboBox Grid.Column="1"
                   ItemsSource="{Binding Devices}"
                   SelectedItem="{Binding SelectedDevice}"
                   PlaceholderText="{Binding L.NoDevicePlaceholder}"
-                  MinWidth="240"
-                  MaxWidth="480"
+                  MinWidth="230"
+                  MaxWidth="380"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="models:DeviceDescriptor">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
-                <TextBlock Classes="Mono Muted" Text="{Binding VidPid}" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" FontSize="12.5" />
+                <TextBlock Classes="Mono Muted" Text="{Binding VidPid}" FontSize="11.5" VerticalAlignment="Center" />
               </StackPanel>
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
 
-        <Button Grid.Column="2"
+        <Border Grid.Column="2"
+                Classes="Badge pill"
+                Classes.info="{Binding IsToneInfo}"
+                Classes.success="{Binding IsToneSuccess}"
+                Classes.warning="{Binding IsToneWarning}"
+                Classes.danger="{Binding IsToneDanger}"
+                IsVisible="{Binding HasDevice}"
+                Margin="10,0,0,0"
+                VerticalAlignment="Center">
+          <TextBlock Classes="BadgeText"
+                     Classes.info="{Binding IsToneInfo}"
+                     Classes.success="{Binding IsToneSuccess}"
+                     Classes.warning="{Binding IsToneWarning}"
+                     Classes.danger="{Binding IsToneDanger}"
+                     Text="{Binding DeviceModeBadgeText}" />
+        </Border>
+
+        <Button Grid.Column="4"
                 Content="{Binding L.Cancel}"
                 Command="{Binding CancelActiveOperationCommand}"
                 IsVisible="{Binding IsBusy}"
-                Theme="{DynamicResource OutlineButton}"
-                Foreground="{DynamicResource SemiColorDanger}"
+                Classes="DestructiveOutline Compact"
                 Margin="8,0,0,0"
                 VerticalAlignment="Center" />
 
-        <Button Grid.Column="3"
+        <Button Grid.Column="5"
                 Command="{Binding RefreshDevicesCommand}"
                 IsEnabled="{Binding !IsBusy}"
-                Classes="Ghost"
+                Classes="OutlineAction Compact"
                 Margin="8,0,0,0"
                 VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Width="14" Height="14"
+            <PathIcon Width="13" Height="13"
                       Data="{Binding Source={x:Static vm:UiIcons.Refresh}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
-                      Foreground="{DynamicResource SemiColorText1}" />
+                      Foreground="{DynamicResource CossFgSecondaryBrush}" />
             <TextBlock Text="{Binding L.Refresh}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
@@ -157,39 +225,39 @@
                     Content="{Binding CurrentPage}"
                     HorizontalContentAlignment="Stretch"
                     VerticalContentAlignment="Stretch"
-                    Padding="24,20" />
+                    Padding="20,16" />
 
-    <!-- Expanded Log Drawer (sits ABOVE the pinned status bar so sidebar footer stays aligned!) -->
+    <!-- Expanded Log Drawer (semantic colored levels + terminal viewport) -->
     <Border Grid.Row="2"
             Grid.Column="1"
             IsVisible="{Binding IsConsoleExpanded}"
-            BorderBrush="{DynamicResource SemiColorBorder}"
+            BorderBrush="{DynamicResource CossBorderBrush}"
             BorderThickness="0,1,0,0"
-            Background="{DynamicResource SemiColorBackground1}"
-            Height="168">
+            Background="{DynamicResource CossSidebarBrush}"
+            Height="162">
       <Grid RowDefinitions="Auto,*">
         <Border Grid.Row="0"
-                BorderBrush="{DynamicResource SemiColorBorder}"
+                BorderBrush="{DynamicResource CossBorderSubtleBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="16,4">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="{Binding L.Logs}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource SemiColorText1}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="0" Text="{Binding L.OperationLogs}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource CossFgSecondaryBrush}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-              <Button Content="{Binding L.Copy}" Click="OnCopyLogsClick" Classes="Ghost" FontSize="12" Padding="8,3" />
-              <Button Content="{Binding L.Export}" Click="OnExportLogsClick" Classes="Ghost" FontSize="12" Padding="8,3" />
-              <Button Content="{Binding L.Clear}" Command="{Binding ClearLogsCommand}" Classes="Ghost" FontSize="12" Padding="8,3" />
+              <Button Content="{Binding L.Copy}" Click="OnCopyLogsClick" Classes="Ghost Compact" FontSize="11.5" />
+              <Button Content="{Binding L.Export}" Click="OnExportLogsClick" Classes="Ghost Compact" FontSize="11.5" />
+              <Button Content="{Binding L.Clear}" Command="{Binding ClearLogsCommand}" Classes="Ghost Compact" FontSize="11.5" />
             </StackPanel>
           </Grid>
         </Border>
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" Background="{DynamicResource SemiColorBackground0}">
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" Background="{DynamicResource CossTerminalBrush}">
           <ItemsControl ItemsSource="{Binding LogLines}" Margin="16,6,16,8">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:DisplayLogLine">
-                <Grid ColumnDefinitions="68,38,104,*" Margin="0,2">
-                  <TextBlock Grid.Column="0" Classes="MonoLog" Foreground="{DynamicResource SemiColorText2}" Text="{Binding TimestampText}" />
-                  <TextBlock Grid.Column="1" Classes="MonoLog" FontWeight="SemiBold" Foreground="{DynamicResource SemiColorText1}" Text="{Binding LevelText}" />
-                  <TextBlock Grid.Column="2" Classes="MonoLog" Foreground="{DynamicResource SemiColorText2}" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />
-                  <SelectableTextBlock Grid.Column="3" Classes="MonoLog" Foreground="{DynamicResource SemiColorText0}" Text="{Binding Message}" />
+                <Grid ColumnDefinitions="64,38,96,*" Margin="0,2">
+                  <TextBlock Grid.Column="0" Classes="MonoLog" Foreground="{DynamicResource CossFgSubtleBrush}" Text="{Binding TimestampText}" />
+                  <TextBlock Grid.Column="1" Classes="MonoLog LogLevel" Classes.warn="{Binding IsWarning}" Classes.err="{Binding IsError}" Text="{Binding LevelText}" />
+                  <TextBlock Grid.Column="2" Classes="MonoLog" Foreground="{DynamicResource CossFgMutedBrush}" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />
+                  <SelectableTextBlock Grid.Column="3" Classes="MonoLog" Foreground="{DynamicResource CossFgPrimaryBrush}" Text="{Binding Message}" />
                 </Grid>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -198,32 +266,47 @@
       </Grid>
     </Border>
 
-    <!-- Pinned Bottom Status Bar (34px, aligned with sidebar footer divider) -->
+    <!-- Pinned Bottom Status Bar with top 2px global progress bar -->
     <Border Grid.Row="3"
             Grid.Column="1"
-            Background="{DynamicResource SemiColorBackground1}"
-            BorderBrush="{DynamicResource SemiColorBorder}"
+            Background="{DynamicResource CossSidebarBrush}"
+            BorderBrush="{DynamicResource CossBorderBrush}"
             BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto" Margin="20,0,10,0">
-        <TextBlock Grid.Column="0"
-                   Text="{Binding StatusMessage}"
-                   FontSize="12"
-                   Foreground="{DynamicResource SemiColorText2}"
-                   VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" />
+      <Grid RowDefinitions="2,*">
+        <ProgressBar Grid.Row="0"
+                     Classes="InfoProgress"
+                     Minimum="0" Maximum="100"
+                     Value="{Binding ProgressPercent}"
+                     Height="2"
+                     MinHeight="2"
+                     CornerRadius="0"
+                     IsVisible="{Binding IsBusy}" />
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="18,0,10,0">
+          <TextBlock Grid.Column="0"
+                     Text="{Binding StatusMessage}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource CossFgMutedBrush}"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" />
 
-        <Button Grid.Column="1"
-                Command="{Binding ToggleConsoleCommand}"
-                Classes="Ghost"
-                Padding="8,3"
-                VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Width="14" Height="14"
-                      Data="{Binding Source={x:Static vm:UiIcons.Console}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
-                      Foreground="{DynamicResource SemiColorText2}" />
-            <TextBlock Text="{Binding L.Logs}" FontSize="12" Foreground="{DynamicResource SemiColorText1}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
+          <Button Grid.Column="1"
+                  Command="{Binding ToggleConsoleCommand}"
+                  Classes="Ghost Compact"
+                  Padding="8,2"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <PathIcon Width="13" Height="13"
+                        Data="{Binding Source={x:Static vm:UiIcons.Console}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                        Foreground="{DynamicResource CossFgMutedBrush}" />
+              <TextBlock Text="{Binding L.Logs}" FontSize="11.5" Foreground="{DynamicResource CossFgSecondaryBrush}" VerticalAlignment="Center" />
+              <Border Classes="Badge warning pill"
+                      Padding="5,0"
+                      IsVisible="{Binding HasAlertLogs}">
+                <TextBlock Classes="Mono BadgeText warning" FontSize="10" Text="{Binding AlertLogCountText}" />
+              </Border>
+            </StackPanel>
+          </Button>
+        </Grid>
       </Grid>
     </Border>
   </Grid>

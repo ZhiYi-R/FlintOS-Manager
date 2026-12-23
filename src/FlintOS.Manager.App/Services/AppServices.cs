@@ -84,7 +84,14 @@ public sealed partial class LocalizationService : ObservableObject
 
     // Shell
     public string LanguageToggle => IsChinese ? "EN" : "中";
+    public string NavGroupDevice => T("设备", "DEVICE");
+    public string NavGroupTools => T("存储与调试", "STORAGE & DEBUG");
+    public string ThemeLight => T("浅色", "Light");
+    public string ThemeDark => T("深色", "Dark");
+    public string ThemeAuto => T("自动", "Auto");
     public string NoDevicePlaceholder => T("未连接设备", "No device");
+    public string NoDeviceTitle => T("未检测到支持的计算器设备", "No Supported Calculator Detected");
+    public string NoDeviceSubtitle => T("请通过 USB 连接 HP 39GII 或 HP Prime G1 Rev.C 后刷新", "Connect an HP 39GII or HP Prime G1 Rev.C over USB and refresh.");
     public string Refresh => T("刷新", "Refresh");
     public string RefreshDevices => T("刷新设备", "Refresh devices");
     public string Cancel => T("取消", "Cancel");
@@ -93,6 +100,7 @@ public sealed partial class LocalizationService : ObservableObject
     public string Browse => T("浏览", "Browse");
     public string Select => T("选择", "Select");
     public string Logs => T("日志", "Logs");
+    public string OperationLogs => T("操作日志", "Operation Logs");
     public string Copy => T("复制", "Copy");
     public string Export => T("导出", "Export");
     public string Clear => T("清空", "Clear");
@@ -109,9 +117,9 @@ public sealed partial class LocalizationService : ObservableObject
     public string EnterBootloader => T("进入 BL", "Enter BL");
     public string Reboot => T("重启", "Reboot");
     public string Model => T("型号", "Model");
-    public string Mode => T("模式", "Mode");
-    public string PathLabel => T("路径", "Path");
-    public string PartitionsTitle => T("分区表", "Partitions");
+    public string Mode => T("连接模式", "Mode");
+    public string PathLabel => T("传输路径", "Path");
+    public string PartitionsTitle => T("NAND Flash 分区布局", "NAND Flash Partition Layout");
     public string ColPartition => T("分区", "Partition");
     public string ColBlocks => T("块范围", "Blocks");
     public string ColStartPage => T("起始页", "Start Page");
@@ -121,14 +129,17 @@ public sealed partial class LocalizationService : ObservableObject
 
     // Backup
     public string StartBackup => T("开始备份", "Start Backup");
+    public string BackupConfigTitle => T("备份目标与范围", "Backup Configuration");
+    public string BackupConfigDesc => T("导出原始 NAND 镜像并生成 SHA-256 校验清单", "Exports raw NAND dump with SHA-256 manifest");
     public string OutputDirectory => T("输出目录", "Output Folder");
     public string BlockRange => T("块范围", "Block Range");
     public string StartBlock => T("起始块", "Start");
     public string BlockCount => T("块数量", "Count");
-    public string LocalBackups => T("本地备份", "Backups");
+    public string LocalBackups => T("本地备份归档", "Local Archives");
     public string Verify => T("校验", "Verify");
     public string Restore => T("还原", "Restore");
     public string ConfirmRestorePrompt => T("写入选中 NAND 备份？", "Write selected NAND backup to device?");
+    public string ConfirmRestoreDangerPrompt => T("高危：将覆写含引导块 0..21 在内的完整 NAND！", "DANGER: Overwriting boot blocks 0..21!");
     public string IncludeBootBlocks => T("包含引导块 0..21", "Include boot blocks 0..21");
     public string ColTime => T("时间", "Time");
     public string ColModel => T("机型", "Model");
@@ -138,6 +149,10 @@ public sealed partial class LocalizationService : ObservableObject
 
     // Flash
     public string StartFlash => T("开始烧录", "Flash");
+    public string Flash39giiTitle => T("HP 39GII 固件映像", "HP 39GII Firmware Images");
+    public string PrimeDirectTitle => T("设备直刷与引导", "Direct Flash & Boot");
+    public string PrimeBundlerTitle => T("离线双启动固件打包", "Dual-Boot Firmware Bundler");
+    public string PrimeBundlerDesc => T("构建双启动包并自动校验 MD5 / SHA-256", "Offline dual-boot staging with MD5 / SHA-256");
     public string FillLocalBuild => T("填充本地构建", "Load Local Build");
     public string RamBootFirst => T("BootROM 先 RAM 引导", "RAM-boot loader first");
     public string RebootAfterFlash => T("烧录后重启", "Reboot after flash");
@@ -173,6 +188,8 @@ public sealed partial class LocalizationService : ObservableObject
     public string Delete => T("删除", "Delete");
     public string ConfirmDeletePrompt => T("删除选中项？", "Delete selected item?");
     public string NoFileSystem => T("未挂载文件系统", "No filesystem mounted");
+    public string NoFileSystemHint => T("连接处于 USB MSC 或 Prime Bootloader 模式的设备以浏览文件", "Connect a device in USB MSC or Prime Bootloader mode.");
+    public string NoFileSystemEdbHint => T("当前设备处于 EDB Loader 模式，切换至 USB MSC 后即可管理用户文件", "Device is in EDB Loader mode. Switch to USB MSC to browse files.");
     public string ColName => T("名称", "Name");
     public string ColModified => T("修改时间", "Modified");
 
@@ -180,6 +197,9 @@ public sealed partial class LocalizationService : ObservableObject
     public string Scan => T("扫描", "Scan");
     public string ExportUdev => T("导出 udev 规则", "Export udev rules");
     public string ProtocolProbe => T("协议探测", "Probe");
+    public string DiagScanTitle => T("USB / HID / 块设备接口扫描", "USB / HID / Block Interfaces");
+    public string DiagOutputTitle => T("探测与自检输出", "Probe & Self-Test Output");
+    public string CopyOutput => T("复制输出", "Copy Output");
     public string ColTransport => T("传输", "Transport");
     public string ColVendor => T("厂商", "Vendor");
     public string ColProduct => T("产品", "Product");

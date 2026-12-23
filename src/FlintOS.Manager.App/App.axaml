@@ -3,6 +3,13 @@
              xmlns:semi="https://irihi.tech/semi"
              x:Class="FlintOS.Manager.App.App"
              RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://FlintOS.Manager.App/Styles/CossTheme.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <semi:SemiTheme Locale="zh-CN" />
     <StyleInclude Source="avares://Semi.Avalonia.DataGrid/Index.axaml" />

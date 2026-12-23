@@ -35,4 +35,12 @@ public sealed partial class FileManagerView : UserControl
         FilesGrid.Columns[2].Header = _vm.L.ColSize;
         FilesGrid.Columns[3].Header = _vm.L.ColModified;
     }
+
+    private void OnFilesGridDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (_vm?.CanOpenSelected == true && _vm.EnterSelectedDirectoryCommand.CanExecute(null))
+        {
+            _vm.EnterSelectedDirectoryCommand.Execute(null);
+        }
+    }
 }

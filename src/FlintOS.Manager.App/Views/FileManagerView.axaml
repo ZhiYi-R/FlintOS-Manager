@@ -1,106 +1,167 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FlintOS.Manager.App.ViewModels"
+             xmlns:svc="using:FlintOS.Manager.App.Services"
              x:Class="FlintOS.Manager.App.Views.FileManagerView"
              x:DataType="vm:FileManagerViewModel">
-  <Grid RowDefinitions="Auto,*" RowSpacing="16">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
     <!-- Header Row -->
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
       <TextBlock Grid.Column="0" Classes="PageTitle" Text="{Binding L.NavFiles}" VerticalAlignment="Center" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsConnected}">
-        <Border CornerRadius="4" Padding="6,1" Background="{DynamicResource SemiColorFill0}" IsVisible="{Binding IsReadOnlyFs}">
-          <TextBlock Classes="Mono Muted" FontSize="11" Text="{Binding L.ReadOnlyBadge}" />
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsConnected}">
+        <Border Classes="Badge warning" Padding="7,2" IsVisible="{Binding IsReadOnlyFs}">
+          <TextBlock Classes="Mono BadgeText warning" FontSize="10.5" Text="{Binding L.ReadOnlyBadge}" />
         </Border>
-        <ProgressBar Width="96" Height="4" Minimum="0" Maximum="100" Value="{Binding UsedSpacePercent}" VerticalAlignment="Center" />
-        <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding SpaceText}" VerticalAlignment="Center" />
+        <Border Background="{DynamicResource CossFrameBrush}"
+                BorderBrush="{DynamicResource CossBorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="7"
+                Padding="10,4">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ProgressBar Width="72" Height="5" MinHeight="5" Minimum="0" Maximum="100" Value="{Binding UsedSpacePercent}" VerticalAlignment="Center" />
+            <TextBlock Classes="Mono Muted" FontSize="11.5" Text="{Binding SpaceText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
       </StackPanel>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-        <Button Content="{Binding L.SwitchToMsc}" Command="{Binding SwitchToMscCommand}" Theme="{DynamicResource OutlineButton}" IsVisible="{Binding ShowHeaderSwitchMsc}" />
-        <Button Content="{Binding L.Eject}" Command="{Binding EjectCommand}" Theme="{DynamicResource OutlineButton}" IsVisible="{Binding CanModifyFiles}" />
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+        <Button Content="{Binding L.SwitchToMsc}" Command="{Binding SwitchToMscCommand}" Classes="OutlineAction Compact" IsVisible="{Binding ShowHeaderSwitchMsc}" />
+        <Button Content="{Binding L.Eject}" Command="{Binding EjectCommand}" Classes="OutlineAction Compact" IsVisible="{Binding CanModifyFiles}" />
       </StackPanel>
     </Grid>
 
-    <!-- Disconnected State -->
-    <Border Grid.Row="1" Classes="Card" IsVisible="{Binding !IsConnected}" Padding="40" VerticalAlignment="Top">
-      <StackPanel HorizontalAlignment="Center" Spacing="16">
-        <TextBlock Text="{Binding L.NoFileSystem}"
-                   FontSize="16"
-                   FontWeight="Medium"
-                   Foreground="{DynamicResource SemiColorText0}"
-                   HorizontalAlignment="Center" />
-        <Button Content="{Binding L.SwitchToMsc}"
-                Command="{Binding SwitchToMscCommand}"
-                Classes="PrimaryAction"
-                IsVisible="{Binding CanSwitchToMsc}"
-                HorizontalAlignment="Center" />
-      </StackPanel>
+    <!-- Disconnected Empty Frame -->
+    <Border Grid.Row="1" Classes="Frame" IsVisible="{Binding !IsConnected}" VerticalAlignment="Top">
+      <Border Classes="FramePanel" Padding="36,36">
+        <StackPanel HorizontalAlignment="Center" Spacing="12">
+          <Border Width="42" Height="42"
+                  CornerRadius="11"
+                  Background="{DynamicResource CossFrameBrush}"
+                  BorderBrush="{DynamicResource CossBorderBrush}"
+                  BorderThickness="1"
+                  HorizontalAlignment="Center">
+            <PathIcon Width="19" Height="19"
+                      Data="{Binding Source={x:Static vm:UiIcons.Files}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                      Foreground="{DynamicResource CossFgMutedBrush}" />
+          </Border>
+          <TextBlock Text="{Binding L.NoFileSystem}"
+                     FontSize="15"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource CossFgPrimaryBrush}"
+                     HorizontalAlignment="Center" />
+          <TextBlock Classes="Muted"
+                     Text="{Binding EmptyHintText}"
+                     HorizontalAlignment="Center" />
+          <Button Content="{Binding L.SwitchToMsc}"
+                  Command="{Binding SwitchToMscCommand}"
+                  Classes="PrimaryAction"
+                  IsVisible="{Binding CanSwitchToMsc}"
+                  HorizontalAlignment="Center"
+                  Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
     </Border>
 
-    <!-- Connected Browser -->
-    <Border Grid.Row="1" Classes="Card" Padding="0" ClipToBounds="True" IsVisible="{Binding IsConnected}">
-      <Grid RowDefinitions="Auto,Auto,Auto,*">
-        <!-- Single Toolbar Row -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,10" ColumnSpacing="8">
+    <!-- Connected File Browser Frame -->
+    <Border Grid.Row="1" Classes="Frame" IsVisible="{Binding IsConnected}">
+      <Grid RowDefinitions="Auto,*" RowSpacing="4">
+        <!-- Unified Toolbar Header inside Frame -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="6,4,6,2" ColumnSpacing="6">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
-            <Button Content="{Binding L.Up}" Command="{Binding GoUpCommand}" Classes="Ghost" Padding="8,5" />
-            <Button Content="{Binding L.Open}" Command="{Binding EnterSelectedDirectoryCommand}" Classes="Ghost" Padding="8,5" />
-            <Button Content="{Binding L.Refresh}" Command="{Binding ReloadCommand}" Classes="Ghost" Padding="8,5" />
-            <Button Content="{Binding L.NewFolder}" Command="{Binding ShowNewFolderPromptCommand}" Classes="Ghost" Padding="8,5" IsVisible="{Binding CanModifyFiles}" />
-            <Button Content="{Binding L.Rename}" Command="{Binding ShowRenamePromptCommand}" Classes="Ghost" Padding="8,5" IsVisible="{Binding CanModifyFiles}" />
-            <Button Content="{Binding L.Delete}" Command="{Binding RequestDeleteCommand}" Classes="Ghost" Padding="8,5" IsVisible="{Binding CanModifyFiles}" />
+            <Button Content="{Binding L.Up}" Command="{Binding GoUpCommand}" Classes="Ghost Compact" Padding="7,4" />
+            <Button Content="{Binding L.Open}" Command="{Binding EnterSelectedDirectoryCommand}" IsEnabled="{Binding CanOpenSelected}" Classes="Ghost Compact" Padding="7,4" />
+            <Button Content="{Binding L.Refresh}" Command="{Binding ReloadCommand}" Classes="Ghost Compact" Padding="7,4" />
+            <Rectangle Width="1" Height="14" Fill="{DynamicResource CossBorderBrush}" Margin="4,0" IsVisible="{Binding CanModifyFiles}" />
+            <Button Content="{Binding L.NewFolder}" Command="{Binding ShowNewFolderPromptCommand}" Classes="Ghost Compact" Padding="7,4" IsVisible="{Binding CanModifyFiles}" />
+            <Button Content="{Binding L.Rename}" Command="{Binding ShowRenamePromptCommand}" IsEnabled="{Binding CanModifySelected}" Classes="Ghost Compact" Padding="7,4" IsVisible="{Binding CanModifyFiles}" />
+            <Button Content="{Binding L.Delete}" Command="{Binding RequestDeleteCommand}" IsEnabled="{Binding CanModifySelected}" Classes="DestructiveGhost Compact" Padding="7,4" IsVisible="{Binding CanModifyFiles}" />
           </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Content="{Binding L.Download}" Command="{Binding DownloadSelectedCommand}" Theme="{DynamicResource OutlineButton}" Padding="10,5" />
-            <Button Content="{Binding L.Upload}" Command="{Binding UploadFileCommand}" Classes="PrimaryAction" Padding="12,5" IsVisible="{Binding CanModifyFiles}" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Content="{Binding L.Download}" Command="{Binding DownloadSelectedCommand}" IsEnabled="{Binding CanDownloadSelected}" Classes="OutlineAction Compact" />
+            <Button Content="{Binding L.Upload}" Command="{Binding UploadFileCommand}" Classes="PrimaryAction Compact" IsVisible="{Binding CanModifyFiles}" />
           </StackPanel>
         </Grid>
 
-        <!-- Path Bar -->
-        <Border Grid.Row="1"
-                BorderBrush="{DynamicResource SemiColorBorder}"
-                BorderThickness="0,1,0,1"
-                Padding="16,8">
-          <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding CurrentPath}" TextTrimming="CharacterEllipsis" />
+        <!-- Inner File Panel -->
+        <Border Grid.Row="1" Classes="FramePanel" ClipToBounds="True">
+          <Grid RowDefinitions="Auto,Auto,*">
+            <!-- Inset Path Strip -->
+            <Border Grid.Row="0" Classes="InsetStrip">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <PathIcon Width="12" Height="12"
+                          Data="{Binding Source={x:Static vm:UiIcons.Files}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                          Foreground="{DynamicResource CossFgMutedBrush}" />
+                <TextBlock Classes="Mono" FontSize="12" Foreground="{DynamicResource CossFgPrimaryBrush}" Text="{Binding CurrentPath}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+
+            <!-- Inline Prompts -->
+            <StackPanel Grid.Row="1">
+              <Border Padding="12,8"
+                      Background="{DynamicResource CossCardHoverBrush}"
+                      BorderBrush="{DynamicResource CossBorderSubtleBrush}"
+                      BorderThickness="0,0,0,1"
+                      IsVisible="{Binding IsNamePromptVisible}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBox Grid.Column="0" Text="{Binding NewItemName}" Watermark="{Binding NamePromptPlaceholder}" MinWidth="0" />
+                  <Button Grid.Column="1" Content="{Binding L.Ok}" Command="{Binding ConfirmNamePromptCommand}" Classes="PrimaryAction Compact" />
+                  <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelNamePromptCommand}" Classes="Ghost Compact" />
+                </Grid>
+              </Border>
+
+              <Border Classes="BannerDanger" Margin="12,8" IsVisible="{Binding ConfirmDeleteVisible}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Text="{Binding L.ConfirmDeletePrompt}" VerticalAlignment="Center" FontSize="12.5" FontWeight="Medium" />
+                  <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmDeleteCommand}" Classes="DestructiveAction Compact" />
+                  <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelDeleteCommand}" Classes="Ghost Compact" />
+                </Grid>
+              </Border>
+            </StackPanel>
+
+            <!-- Directory Grid -->
+            <DataGrid x:Name="FilesGrid"
+                      Grid.Row="2"
+                      ItemsSource="{Binding Entries}"
+                      SelectedItem="{Binding SelectedEntry}"
+                      DoubleTapped="OnFilesGridDoubleTapped"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      GridLinesVisibility="Horizontal"
+                      HorizontalScrollBarVisibility="Auto">
+              <DataGrid.Columns>
+                <DataGridTemplateColumn Header="名称" Width="*" MinWidth="160">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="vm:FileRow">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <PathIcon Width="13" Height="13"
+                                  IsVisible="{Binding IsDirectory}"
+                                  Data="{Binding Source={x:Static vm:UiIcons.Files}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                                  Foreground="{DynamicResource CossWarningBrush}" />
+                        <PathIcon Width="13" Height="13"
+                                  IsVisible="{Binding !IsDirectory}"
+                                  Data="{Binding Source={x:Static vm:UiIcons.FileDoc}, Converter={x:Static svc:StringToGeometryConverter.Instance}}"
+                                  Foreground="{DynamicResource CossFgMutedBrush}" />
+                        <TextBlock Classes="Mono" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="类型" Width="76">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="vm:FileRow">
+                      <Border Classes="Badge" HorizontalAlignment="Left" Padding="6,1">
+                        <TextBlock Classes="BadgeText" FontSize="10.5" Text="{Binding KindText}" />
+                      </Border>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="92" />
+                <DataGridTextColumn Header="修改时间" Binding="{Binding ModifiedText}" Width="148" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Grid>
         </Border>
-
-        <!-- Transient Prompts -->
-        <StackPanel Grid.Row="2">
-          <Border Padding="16,10"
-                  BorderBrush="{DynamicResource SemiColorBorder}"
-                  BorderThickness="0,0,0,1"
-                  IsVisible="{Binding IsNamePromptVisible}">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-              <TextBox Grid.Column="0" Text="{Binding NewItemName}" Watermark="{Binding NamePromptPlaceholder}" MinWidth="0" />
-              <Button Grid.Column="1" Content="{Binding L.Ok}" Command="{Binding ConfirmNamePromptCommand}" Classes="PrimaryAction" />
-              <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelNamePromptCommand}" Classes="Ghost" />
-            </Grid>
-          </Border>
-
-          <Border Classes="BannerWarn" Margin="16,10" IsVisible="{Binding ConfirmDeleteVisible}">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding L.ConfirmDeletePrompt}" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" />
-              <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmDeleteCommand}" Classes="PrimaryAction" />
-              <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelDeleteCommand}" Classes="Ghost" />
-            </Grid>
-          </Border>
-        </StackPanel>
-
-        <!-- Directory Grid -->
-        <DataGrid x:Name="FilesGrid"
-                  Grid.Row="3"
-                  ItemsSource="{Binding Entries}"
-                  SelectedItem="{Binding SelectedEntry}"
-                  AutoGenerateColumns="False"
-                  IsReadOnly="True"
-                  GridLinesVisibility="Horizontal"
-                  HorizontalScrollBarVisibility="Auto">
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="*" MinWidth="160" />
-            <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="72" />
-            <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="96" />
-            <DataGridTextColumn Header="修改时间" Binding="{Binding ModifiedText}" Width="158" />
-          </DataGrid.Columns>
-        </DataGrid>
       </Grid>
     </Border>
   </Grid>

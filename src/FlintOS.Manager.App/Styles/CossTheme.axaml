@@ -1,0 +1,172 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <!-- ==================================================================
+         COSS UI INSPIRED LIGHT THEME (OKLCH neutral + opaque hairlines)
+         ================================================================== -->
+    <ResourceDictionary x:Key="Light">
+      <!-- Core Surfaces -->
+      <SolidColorBrush x:Key="CossBackgroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CossSidebarBrush" Color="#F8F8F7" />
+      <SolidColorBrush x:Key="CossFrameBrush" Color="#F4F4F2" />
+      <SolidColorBrush x:Key="CossCardBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CossCardHoverBrush" Color="#FAFAF9" />
+      <SolidColorBrush x:Key="CossInsetBrush" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="CossTerminalBrush" Color="#FAFAFA" />
+
+      <!-- Foreground Hierarchy -->
+      <SolidColorBrush x:Key="CossFgPrimaryBrush" Color="#18181B" />
+      <SolidColorBrush x:Key="CossFgSecondaryBrush" Color="#3F3F46" />
+      <SolidColorBrush x:Key="CossFgMutedBrush" Color="#71717A" />
+      <SolidColorBrush x:Key="CossFgSubtleBrush" Color="#A1A1AA" />
+
+      <!-- Primary Ink CTA (coss ui signature monochrome primary) -->
+      <SolidColorBrush x:Key="CossPrimaryBrush" Color="#18181B" />
+      <SolidColorBrush x:Key="CossPrimaryHoverBrush" Color="#27272A" />
+      <SolidColorBrush x:Key="CossPrimaryPressedBrush" Color="#09090B" />
+      <SolidColorBrush x:Key="CossPrimaryFgBrush" Color="#FAFAFA" />
+
+      <!-- Hairline Borders & Controls -->
+      <SolidColorBrush x:Key="CossBorderBrush" Color="#1A000000" />
+      <SolidColorBrush x:Key="CossBorderSubtleBrush" Color="#0F000000" />
+      <SolidColorBrush x:Key="CossBorderStrongBrush" Color="#2B000000" />
+      <SolidColorBrush x:Key="CossControlBgBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CossControlHoverBrush" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="CossControlPressedBrush" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="CossControlDisabledBgBrush" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="CossControlDisabledFgBrush" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="CossNavActiveBgBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CossRowSelectedBrush" Color="#142563EB" />
+
+      <!-- Micro Elevation Shadows -->
+      <BoxShadows x:Key="CossShadowXs">0 1 2 0 #0D000000</BoxShadows>
+      <BoxShadows x:Key="CossShadowPanel">0 1 2 0 #0B000000</BoxShadows>
+      <BoxShadows x:Key="CossShadowNav">0 1 2 0 #10000000</BoxShadows>
+
+      <!-- Semantic State Tokens (strictly functional) -->
+      <SolidColorBrush x:Key="CossInfoBrush" Color="#2563EB" />
+      <SolidColorBrush x:Key="CossInfoFgBrush" Color="#1D4ED8" />
+      <SolidColorBrush x:Key="CossInfoSoftBrush" Color="#172563EB" />
+      <SolidColorBrush x:Key="CossInfoBorderBrush" Color="#382563EB" />
+
+      <SolidColorBrush x:Key="CossSuccessBrush" Color="#16A34A" />
+      <SolidColorBrush x:Key="CossSuccessFgBrush" Color="#15803D" />
+      <SolidColorBrush x:Key="CossSuccessSoftBrush" Color="#1A16A34A" />
+      <SolidColorBrush x:Key="CossSuccessBorderBrush" Color="#3D16A34A" />
+
+      <SolidColorBrush x:Key="CossWarningBrush" Color="#D97706" />
+      <SolidColorBrush x:Key="CossWarningFgBrush" Color="#B45309" />
+      <SolidColorBrush x:Key="CossWarningSoftBrush" Color="#1AD97706" />
+      <SolidColorBrush x:Key="CossWarningBorderBrush" Color="#42D97706" />
+
+      <SolidColorBrush x:Key="CossDestructiveBrush" Color="#DC2626" />
+      <SolidColorBrush x:Key="CossDestructiveHoverBrush" Color="#B91C1C" />
+      <SolidColorBrush x:Key="CossDestructivePressedBrush" Color="#991B1B" />
+      <SolidColorBrush x:Key="CossDestructiveFgBrush" Color="#B91C1C" />
+      <SolidColorBrush x:Key="CossDestructiveSoftBrush" Color="#14DC2626" />
+      <SolidColorBrush x:Key="CossDestructiveBorderBrush" Color="#3DDC2626" />
+
+      <!-- Seamless Semi.Avalonia Token Alignment -->
+      <SolidColorBrush x:Key="SemiColorBackground0" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SemiColorBackground1" Color="#F8F8F7" />
+      <SolidColorBrush x:Key="SemiColorBackground2" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SemiColorText0" Color="#18181B" />
+      <SolidColorBrush x:Key="SemiColorText1" Color="#3F3F46" />
+      <SolidColorBrush x:Key="SemiColorText2" Color="#71717A" />
+      <SolidColorBrush x:Key="SemiColorBorder" Color="#1A000000" />
+      <SolidColorBrush x:Key="SemiColorFill0" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="SemiColorFill1" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="SemiColorPrimary" Color="#18181B" />
+      <SolidColorBrush x:Key="SemiColorPrimaryPointerover" Color="#27272A" />
+      <SolidColorBrush x:Key="SemiColorPrimaryActive" Color="#09090B" />
+      <SolidColorBrush x:Key="SemiColorFocusBorder" Color="#52525B" />
+      <SolidColorBrush x:Key="SemiColorWarning" Color="#D97706" />
+      <SolidColorBrush x:Key="SemiColorDanger" Color="#DC2626" />
+      <SolidColorBrush x:Key="SemiColorSuccess" Color="#16A34A" />
+    </ResourceDictionary>
+
+    <!-- ==================================================================
+         COSS UI INSPIRED DARK THEME (Obsidian layered neutrals + bevels)
+         ================================================================== -->
+    <ResourceDictionary x:Key="Dark">
+      <!-- Core Surfaces -->
+      <SolidColorBrush x:Key="CossBackgroundBrush" Color="#0D0D10" />
+      <SolidColorBrush x:Key="CossSidebarBrush" Color="#111115" />
+      <SolidColorBrush x:Key="CossFrameBrush" Color="#141418" />
+      <SolidColorBrush x:Key="CossCardBrush" Color="#19191F" />
+      <SolidColorBrush x:Key="CossCardHoverBrush" Color="#1F1F27" />
+      <SolidColorBrush x:Key="CossInsetBrush" Color="#121216" />
+      <SolidColorBrush x:Key="CossTerminalBrush" Color="#0B0B0E" />
+
+      <!-- Foreground Hierarchy -->
+      <SolidColorBrush x:Key="CossFgPrimaryBrush" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="CossFgSecondaryBrush" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="CossFgMutedBrush" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="CossFgSubtleBrush" Color="#71717A" />
+
+      <!-- Inverted Crisp Primary CTA -->
+      <SolidColorBrush x:Key="CossPrimaryBrush" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="CossPrimaryHoverBrush" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="CossPrimaryPressedBrush" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="CossPrimaryFgBrush" Color="#111114" />
+
+      <!-- Opaque Hairline Borders & Controls -->
+      <SolidColorBrush x:Key="CossBorderBrush" Color="#1CFFFFFF" />
+      <SolidColorBrush x:Key="CossBorderSubtleBrush" Color="#11FFFFFF" />
+      <SolidColorBrush x:Key="CossBorderStrongBrush" Color="#2EFFFFFF" />
+      <SolidColorBrush x:Key="CossControlBgBrush" Color="#1E1E25" />
+      <SolidColorBrush x:Key="CossControlHoverBrush" Color="#26262F" />
+      <SolidColorBrush x:Key="CossControlPressedBrush" Color="#2E2E39" />
+      <SolidColorBrush x:Key="CossControlDisabledBgBrush" Color="#16161B" />
+      <SolidColorBrush x:Key="CossControlDisabledFgBrush" Color="#63636E" />
+      <SolidColorBrush x:Key="CossNavActiveBgBrush" Color="#22222A" />
+      <SolidColorBrush x:Key="CossRowSelectedBrush" Color="#223B82F6" />
+
+      <!-- Micro Elevation Shadows + Top Specular Highlight -->
+      <BoxShadows x:Key="CossShadowXs">0 1 2 0 #59000000, inset 0 1 0 0 #0DFFFFFF</BoxShadows>
+      <BoxShadows x:Key="CossShadowPanel">0 1 3 0 #52000000, inset 0 1 0 0 #0CFFFFFF</BoxShadows>
+      <BoxShadows x:Key="CossShadowNav">0 1 2 0 #59000000, inset 0 1 0 0 #12FFFFFF</BoxShadows>
+
+      <!-- Semantic State Tokens -->
+      <SolidColorBrush x:Key="CossInfoBrush" Color="#3B82F6" />
+      <SolidColorBrush x:Key="CossInfoFgBrush" Color="#60A5FA" />
+      <SolidColorBrush x:Key="CossInfoSoftBrush" Color="#243B82F6" />
+      <SolidColorBrush x:Key="CossInfoBorderBrush" Color="#4760A5FA" />
+
+      <SolidColorBrush x:Key="CossSuccessBrush" Color="#22C55E" />
+      <SolidColorBrush x:Key="CossSuccessFgBrush" Color="#4ADE80" />
+      <SolidColorBrush x:Key="CossSuccessSoftBrush" Color="#2422C55E" />
+      <SolidColorBrush x:Key="CossSuccessBorderBrush" Color="#424ADE80" />
+
+      <SolidColorBrush x:Key="CossWarningBrush" Color="#F59E0B" />
+      <SolidColorBrush x:Key="CossWarningFgBrush" Color="#FBBF24" />
+      <SolidColorBrush x:Key="CossWarningSoftBrush" Color="#24F59E0B" />
+      <SolidColorBrush x:Key="CossWarningBorderBrush" Color="#47FBBF24" />
+
+      <SolidColorBrush x:Key="CossDestructiveBrush" Color="#EF4444" />
+      <SolidColorBrush x:Key="CossDestructiveHoverBrush" Color="#DC2626" />
+      <SolidColorBrush x:Key="CossDestructivePressedBrush" Color="#B91C1C" />
+      <SolidColorBrush x:Key="CossDestructiveFgBrush" Color="#F87171" />
+      <SolidColorBrush x:Key="CossDestructiveSoftBrush" Color="#24EF4444" />
+      <SolidColorBrush x:Key="CossDestructiveBorderBrush" Color="#4DF87171" />
+
+      <!-- Seamless Semi.Avalonia Token Alignment -->
+      <SolidColorBrush x:Key="SemiColorBackground0" Color="#0D0D10" />
+      <SolidColorBrush x:Key="SemiColorBackground1" Color="#111115" />
+      <SolidColorBrush x:Key="SemiColorBackground2" Color="#19191F" />
+      <SolidColorBrush x:Key="SemiColorText0" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="SemiColorText1" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="SemiColorText2" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="SemiColorBorder" Color="#1CFFFFFF" />
+      <SolidColorBrush x:Key="SemiColorFill0" Color="#1E1E25" />
+      <SolidColorBrush x:Key="SemiColorFill1" Color="#26262F" />
+      <SolidColorBrush x:Key="SemiColorPrimary" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="SemiColorPrimaryPointerover" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="SemiColorPrimaryActive" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="SemiColorFocusBorder" Color="#71717A" />
+      <SolidColorBrush x:Key="SemiColorWarning" Color="#F59E0B" />
+      <SolidColorBrush x:Key="SemiColorDanger" Color="#EF4444" />
+      <SolidColorBrush x:Key="SemiColorSuccess" Color="#22C55E" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

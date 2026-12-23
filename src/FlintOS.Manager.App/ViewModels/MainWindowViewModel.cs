@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -14,7 +12,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly IDeviceManagerService _deviceManager;
     private readonly IOperationLogService _log;
+    private readonly IThemeService _themeService;
+    private readonly IUserSettingsService _settingsService;
     private CancellationTokenSource? _activeCts;
+    private bool _syncingNav;
+    private bool _suppressThemeSync;
 
     public LocalizationService L { get; }
     public OverviewViewModel OverviewVm { get; }
@@ -24,24 +26,54 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public DiagnosticsViewModel DiagnosticsVm { get; }
 
     public ObservableCollection<NavItem> NavItems { get; } = new();
+    public ObservableCollection<NavItem> DeviceNavItems { get; } = new();
+    public ObservableCollection<NavItem> ToolNavItems { get; } = new();
     public ObservableCollection<DeviceDescriptor> Devices { get; } = new();
     public ObservableCollection<DisplayLogLine> LogLines { get; } = new();
 
     [ObservableProperty] private NavItem? _selectedNavItem;
+    [ObservableProperty] private NavItem? _selectedDeviceNavItem;
+    [ObservableProperty] private NavItem? _selectedToolNavItem;
     [ObservableProperty] private PageViewModelBase? _currentPage;
     [ObservableProperty] private DeviceDescriptor? _selectedDevice;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isConsoleExpanded;
     [ObservableProperty] private bool _isDarkTheme;
+    [ObservableProperty] private AppThemeMode _themeMode = AppThemeMode.Light;
     [ObservableProperty] private double _progressPercent;
     [ObservableProperty] private string _statusMessage = "就绪";
 
-    public IBrush ConnectionDotBrush =>
-        SelectedDevice is null
-            ? Brushes.Gray
-            : new SolidColorBrush(Color.Parse("#3BB346"));
+    public bool HasDevice => SelectedDevice is not null;
+    public string DeviceModeBadgeText => SelectedDevice is null
+        ? string.Empty
+        : (SelectedDevice.Model == CalculatorModel.HpPrimeG2
+            ? L.T("G2 不支持", "G2 Unsupported")
+            : FormatHelpers.FormatMode(SelectedDevice.Mode));
 
-    public string ThemeToggleLabel => IsDarkTheme ? L.T("浅色", "Light") : L.T("深色", "Dark");
+    public bool IsToneDanger => SelectedDevice?.Model == CalculatorModel.HpPrimeG2;
+    public bool IsToneWarning => !IsToneDanger && (IsBusy || SelectedDevice?.Mode is
+        DeviceConnectionMode.BootRomHid or DeviceConnectionMode.PrimeRecoveryMsc or DeviceConnectionMode.PrimeRecoveryHid);
+    public bool IsToneInfo => !IsToneDanger && !IsToneWarning && SelectedDevice?.Mode is
+        DeviceConnectionMode.EdbLoader or DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeNormalHid;
+    public bool IsToneSuccess => !IsToneDanger && !IsToneWarning && !IsToneInfo && SelectedDevice is not null;
+
+    public int AlertLogCount => LogLines.Count(l => l.IsWarning || l.IsError);
+    public bool HasAlertLogs => AlertLogCount > 0;
+    public string AlertLogCountText => AlertLogCount.ToString();
+
+    public string ThemeToggleLabel => ThemeMode switch
+    {
+        AppThemeMode.Dark => L.ThemeDark,
+        AppThemeMode.System => L.ThemeAuto,
+        _ => L.ThemeLight,
+    };
+
+    public string ThemeIconData => ThemeMode switch
+    {
+        AppThemeMode.Dark => UiIcons.Moon,
+        AppThemeMode.System => UiIcons.Monitor,
+        _ => UiIcons.Sun,
+    };
 
     public MainWindowViewModel(
         IDeviceManagerService deviceManager,
@@ -51,10 +83,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         FlashBackupViewModel backupVm,
         FirmwareFlashViewModel flashVm,
         FileManagerViewModel filesVm,
-        DiagnosticsViewModel diagnosticsVm)
+        DiagnosticsViewModel diagnosticsVm,
+        IThemeService? themeService = null,
+        IUserSettingsService? settingsService = null)
     {
         _deviceManager = deviceManager;
         _log = log;
+        _settingsService = settingsService ?? new InMemoryUserSettingsService();
+        _themeService = themeService ?? new ThemeService(_settingsService);
         L = loc;
         OverviewVm = overviewVm;
         BackupVm = backupVm;
@@ -66,6 +102,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SelectedNavItem = NavItems.FirstOrDefault();
 
         Devices.CollectionChanged += (_, _) => UpdateIdleStatus();
+        LogLines.CollectionChanged += (_, _) => NotifyLogBadges();
         _log.EntryAdded += OnLogEntryAdded;
         _log.Info("App", L.T("FlintOS Manager 已就绪", "FlintOS Manager ready."));
 
@@ -73,12 +110,46 @@ public sealed partial class MainWindowViewModel : ObservableObject
         UpdateIdleStatus();
     }
 
+    public void RestorePersistedSettings()
+    {
+        var saved = _settingsService.Load();
+        if (saved.IsChinese != L.IsChinese)
+        {
+            L.IsChinese = saved.IsChinese;
+            RefreshAllLocalization();
+        }
+        ThemeMode = saved.ThemeMode;
+        _themeService.Apply(saved.ThemeMode, persist: false);
+        _suppressThemeSync = true;
+        IsDarkTheme = _themeService.IsDarkEffective;
+        _suppressThemeSync = false;
+        OnPropertyChanged(nameof(ThemeToggleLabel));
+        OnPropertyChanged(nameof(ThemeIconData));
+    }
+
+    private void NotifyLogBadges()
+    {
+        OnPropertyChanged(nameof(AlertLogCount));
+        OnPropertyChanged(nameof(HasAlertLogs));
+        OnPropertyChanged(nameof(AlertLogCountText));
+    }
+
+    private void NotifyDeviceTones()
+    {
+        OnPropertyChanged(nameof(HasDevice));
+        OnPropertyChanged(nameof(DeviceModeBadgeText));
+        OnPropertyChanged(nameof(IsToneDanger));
+        OnPropertyChanged(nameof(IsToneWarning));
+        OnPropertyChanged(nameof(IsToneInfo));
+        OnPropertyChanged(nameof(IsToneSuccess));
+    }
+
     private void UpdateIdleStatus()
     {
         if (IsBusy) return;
         StatusMessage = Devices.Count == 0
             ? L.NoDevicePlaceholder
-            : L.T($"已连接 {Devices.Count} 台设备", $"{Devices.Count} device(s)");
+            : L.T($"已连接 {Devices.Count} 台设备 · 就绪", $"{Devices.Count} device(s) · Ready");
     }
 
     private void WireContextActions()
@@ -97,16 +168,38 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         string prevKey = SelectedNavItem?.Key ?? "overview";
         NavItems.Clear();
-        NavItems.Add(new NavItem("overview", L.NavOverview, UiIcons.Overview));
-        NavItems.Add(new NavItem("backup", L.NavBackup, UiIcons.Backup));
-        NavItems.Add(new NavItem("flash", L.NavFlash, UiIcons.Flash));
-        NavItems.Add(new NavItem("files", L.NavFiles, UiIcons.Files));
-        NavItems.Add(new NavItem("diagnostics", L.NavDiagnostics, UiIcons.Diagnostics));
+        DeviceNavItems.Clear();
+        ToolNavItems.Clear();
+
+        var items = new[]
+        {
+            new NavItem("overview", L.NavOverview, UiIcons.Overview, "device"),
+            new NavItem("backup", L.NavBackup, UiIcons.Backup, "device"),
+            new NavItem("flash", L.NavFlash, UiIcons.Flash, "device"),
+            new NavItem("files", L.NavFiles, UiIcons.Files, "tools"),
+            new NavItem("diagnostics", L.NavDiagnostics, UiIcons.Diagnostics, "tools"),
+        };
+
+        foreach (var item in items)
+        {
+            NavItems.Add(item);
+            if (item.Group == "device") DeviceNavItems.Add(item);
+            else ToolNavItems.Add(item);
+        }
+
         SelectedNavItem = NavItems.FirstOrDefault(n => n.Key == prevKey) ?? NavItems[0];
     }
 
     partial void OnSelectedNavItemChanged(NavItem? value)
     {
+        if (!_syncingNav)
+        {
+            _syncingNav = true;
+            SelectedDeviceNavItem = value?.Group == "device" ? value : null;
+            SelectedToolNavItem = value?.Group == "tools" ? value : null;
+            _syncingNav = false;
+        }
+
         CurrentPage = value?.Key switch
         {
             "backup" => BackupVm,
@@ -117,17 +210,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
         };
     }
 
+    partial void OnSelectedDeviceNavItemChanged(NavItem? value)
+    {
+        if (_syncingNav || value is null) return;
+        _syncingNav = true;
+        SelectedToolNavItem = null;
+        SelectedNavItem = value;
+        _syncingNav = false;
+    }
+
+    partial void OnSelectedToolNavItemChanged(NavItem? value)
+    {
+        if (_syncingNav || value is null) return;
+        _syncingNav = true;
+        SelectedDeviceNavItem = null;
+        SelectedNavItem = value;
+        _syncingNav = false;
+    }
+
     partial void OnIsBusyChanged(bool value)
     {
         OverviewVm.IsBusy = value;
         BackupVm.IsBusy = value;
         FlashVm.IsBusy = value;
         DiagnosticsVm.IsBusy = value;
+        NotifyDeviceTones();
     }
 
     partial void OnSelectedDeviceChanged(DeviceDescriptor? value)
     {
-        OnPropertyChanged(nameof(ConnectionDotBrush));
+        NotifyDeviceTones();
         OverviewVm.SetDevice(value);
         BackupVm.SetDevice(value);
         FlashVm.SetDevice(value);
@@ -137,13 +249,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     partial void OnIsDarkThemeChanged(bool value)
     {
-        if (Avalonia.Application.Current is not null)
-        {
-            Avalonia.Application.Current.RequestedThemeVariant = value
-                ? ThemeVariant.Dark
-                : ThemeVariant.Light;
-        }
+        if (_suppressThemeSync) return;
+        var mode = value ? AppThemeMode.Dark : AppThemeMode.Light;
+        ThemeMode = mode;
+        _themeService.Apply(mode, persist: false);
         OnPropertyChanged(nameof(ThemeToggleLabel));
+        OnPropertyChanged(nameof(ThemeIconData));
+    }
+
+    partial void OnThemeModeChanged(AppThemeMode value)
+    {
+        OnPropertyChanged(nameof(ThemeToggleLabel));
+        OnPropertyChanged(nameof(ThemeIconData));
     }
 
     [RelayCommand]
@@ -183,14 +300,31 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void ToggleConsole() => IsConsoleExpanded = !IsConsoleExpanded;
 
     [RelayCommand]
-    private void ToggleTheme() => IsDarkTheme = !IsDarkTheme;
+    private void ToggleTheme()
+    {
+        var next = _themeService.CycleNext();
+        ThemeMode = next;
+        _suppressThemeSync = true;
+        IsDarkTheme = _themeService.IsDarkEffective;
+        _suppressThemeSync = false;
+        OnPropertyChanged(nameof(ThemeToggleLabel));
+        OnPropertyChanged(nameof(ThemeIconData));
+    }
 
     [RelayCommand]
     private void ToggleLanguage()
     {
         L.ToggleLanguage();
+        var prev = _settingsService.Load();
+        _settingsService.Save(prev with { IsChinese = L.IsChinese });
+        RefreshAllLocalization();
+    }
+
+    private void RefreshAllLocalization()
+    {
         BuildNavItems();
         OnPropertyChanged(nameof(ThemeToggleLabel));
+        NotifyDeviceTones();
         UpdateIdleStatus();
         OverviewVm.RefreshLocalizedText();
         BackupVm.RefreshLocalizedText();

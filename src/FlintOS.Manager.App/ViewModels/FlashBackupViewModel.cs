@@ -15,7 +15,10 @@ public sealed record BackupRow(
     string SizeText,
     string RangeText,
     string BadEccText,
-    string ShortSha);
+    string ShortSha)
+{
+    public bool HasBadEcc => BadEccText != "0" && BadEccText != "-";
+}
 
 public sealed partial class FlashBackupViewModel : PageViewModelBase
 {
@@ -50,15 +53,30 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
 
     public bool CanStartBackupNow => CanBackup && !IsBusy;
     public bool CanRestoreNow => IsRestoreSupported && !IsBusy && SelectedArchive is not null;
+    public bool CanVerifySelected => !IsBusy && SelectedArchive is not null;
+    public bool IsHighDangerRestore => AllowProtectedRestore;
+    public string ActiveRestorePrompt => AllowProtectedRestore ? L.ConfirmRestoreDangerPrompt : L.ConfirmRestorePrompt;
+    public string ArchiveCountText => Archives.Count.ToString();
 
     partial void OnIsBusyChanged(bool value)
     {
         if (value) ConfirmRestoreVisible = false;
         OnPropertyChanged(nameof(CanStartBackupNow));
         OnPropertyChanged(nameof(CanRestoreNow));
+        OnPropertyChanged(nameof(CanVerifySelected));
     }
 
-    partial void OnSelectedArchiveChanged(BackupRow? value) => OnPropertyChanged(nameof(CanRestoreNow));
+    partial void OnSelectedArchiveChanged(BackupRow? value)
+    {
+        OnPropertyChanged(nameof(CanRestoreNow));
+        OnPropertyChanged(nameof(CanVerifySelected));
+    }
+
+    partial void OnAllowProtectedRestoreChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsHighDangerRestore));
+        OnPropertyChanged(nameof(ActiveRestorePrompt));
+    }
 
     public FlashBackupViewModel(
         IDeviceManagerService deviceManager,
@@ -77,6 +95,7 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "FlintOS-Backups");
         _ramLoaderPath = FormatHelpers.TryFindDefaultFlintBuildFile("FlintOS-hp39gii-OSLoader.sb") ?? string.Empty;
+        Archives.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ArchiveCountText));
         _ = ReloadArchivesAsync();
     }
 
@@ -115,7 +134,11 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
         _ => stage,
     };
 
-    public void RefreshLocalizedText() => SetDevice(Device);
+    public void RefreshLocalizedText()
+    {
+        SetDevice(Device);
+        OnPropertyChanged(nameof(ActiveRestorePrompt));
+    }
 
     [RelayCommand]
     private async Task BrowseOutputFolderAsync()

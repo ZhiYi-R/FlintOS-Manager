@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FlintOS.Manager.App.Services;
@@ -14,16 +13,18 @@ public sealed partial class DiagnosticsViewModel : PageViewModelBase
     private readonly IDeviceManagerService _deviceManager;
     private readonly IStoragePickerService _picker;
     private readonly IOperationLogService _log;
+    private IReadOnlyList<UsbDiagnosticEntry> _scanEntries = [];
 
     public override string PageKey => "diagnostics";
     public LocalizationService L { get; }
     public Func<string, Func<IProgress<FlashOperationProgress>, CancellationToken, Task>, Task>? RunOperation { get; set; }
     public Func<Task>? RefreshRequested { get; set; }
 
-    public ObservableCollection<UsbDiagnosticEntry> Entries { get; } = new();
+    public IReadOnlyList<UsbDiagnosticEntry> Entries { get; private set; } = [];
 
     [ObservableProperty] private DeviceDescriptor? _device;
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _showAllDevices;
     [ObservableProperty] private string _probeOutput = string.Empty;
 
     public bool HasProbeOutput => !string.IsNullOrWhiteSpace(ProbeOutput);
@@ -32,7 +33,10 @@ public sealed partial class DiagnosticsViewModel : PageViewModelBase
     public bool ShowNandSelfTest => Device?.HasCapability(DeviceCapabilities.NandSelfTest) == true;
     public bool CanRunNandSelfTest => ShowNandSelfTest && !IsBusy;
     public bool CanProbeDevice => Device is not null && !IsBusy;
-    public string EntryCountText => Entries.Count.ToString();
+    public string EntryCountText => Entries.Count == _scanEntries.Count
+        ? Entries.Count.ToString()
+        : $"{Entries.Count} / {_scanEntries.Count}";
+    public bool ShowCalculatorEmptyState => !ShowAllDevices && Entries.Count == 0;
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -101,7 +105,6 @@ LABEL="flintos_calculators_end"
         _picker = picker;
         _log = log;
         L = loc;
-        Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(EntryCountText));
     }
 
     partial void OnProbeOutputChanged(string value)
@@ -121,17 +124,28 @@ LABEL="flintos_calculators_end"
 
     public void RefreshLocalizedText() => SetDevice(Device);
 
+    partial void OnShowAllDevicesChanged(bool value) => ApplyEntryFilter();
+
+    public void SetScanResults(IReadOnlyList<UsbDiagnosticEntry> entries)
+    {
+        _scanEntries = entries;
+        ApplyEntryFilter();
+    }
+
+    private void ApplyEntryFilter()
+    {
+        Entries = ShowAllDevices ? _scanEntries : _scanEntries.Where(entry => entry.IsCalculatorRelated).ToArray();
+        OnPropertyChanged(nameof(Entries));
+        OnPropertyChanged(nameof(EntryCountText));
+        OnPropertyChanged(nameof(ShowCalculatorEmptyState));
+    }
+
     [RelayCommand]
     public async Task ScanAsync()
     {
         try
         {
-            var items = await _scanner.ScanAllAsync().ConfigureAwait(true);
-            Entries.Clear();
-            foreach (var item in items)
-            {
-                Entries.Add(item);
-            }
+            SetScanResults(await _scanner.ScanAllAsync().ConfigureAwait(true));
         }
         catch (Exception ex)
         {

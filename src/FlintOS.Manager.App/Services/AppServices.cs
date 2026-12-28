@@ -225,6 +225,8 @@ public sealed partial class LocalizationService : ObservableObject
     public string ExportUdev => T("导出 udev 规则", "Export udev rules");
     public string ProtocolProbe => T("协议探测", "Probe");
     public string DiagScanTitle => T("USB / HID / 块设备接口扫描", "USB / HID / Block Interfaces");
+    public string ShowAllDiagnosticDevices => T("显示全部设备", "Show all devices");
+    public string NoCalculatorInterfaces => T("未发现已识别的计算器。可勾选「显示全部设备」查看其他接口。", "No recognized calculators found. Select Show all devices to see other interfaces.");
     public string DiagOutputTitle => T("探测与自检输出", "Probe & Self-Test Output");
     public string CopyOutput => T("复制输出", "Copy Output");
     public string ColTransport => T("传输", "Transport");

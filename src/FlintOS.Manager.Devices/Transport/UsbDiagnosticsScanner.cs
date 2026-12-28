@@ -20,7 +20,7 @@ public sealed class UsbDiagnosticsScanner
         foreach (var h in _hid.Enumerate())
         {
             ct.ThrowIfCancellationRequested();
-            string match = DescribeKnownVidPid(h.VendorId, h.ProductId);
+            string? match = DescribeCalculatorVidPid(h.VendorId, h.ProductId);
             bool hasAccess = CheckReadAccess(h.DevicePath);
             entries.Add(new UsbDiagnosticEntry(
                 Transport: "HID",
@@ -29,9 +29,10 @@ public sealed class UsbDiagnosticsScanner
                 Manufacturer: h.Manufacturer,
                 Product: h.Product,
                 SerialNumber: h.SerialNumber,
-                MatchDescription: match,
+                MatchDescription: match ?? "-",
                 Path: h.DevicePath,
-                HasAccess: hasAccess));
+                HasAccess: hasAccess)
+            { IsCalculatorRelated = match is not null });
         }
 
         if (OperatingSystem.IsLinux())
@@ -54,7 +55,8 @@ public sealed class UsbDiagnosticsScanner
                     SerialNumber: string.Empty,
                     MatchDescription: "HP Prime G1 Recovery (MSC)",
                     Path: $"{diskPath} ({instanceId})",
-                    HasAccess: true));
+                    HasAccess: true)
+                { IsCalculatorRelated = true });
             }
             AddBlockEntries(entries, WindowsVolumeHelper.EnumerateWindowsRemovableVolumes());
         }
@@ -66,14 +68,15 @@ public sealed class UsbDiagnosticsScanner
         }
 
         return entries
-            .OrderByDescending(e => !string.Equals(e.MatchDescription, "-", StringComparison.Ordinal) &&
-                                    !string.Equals(e.MatchDescription, "Hotplug Block Device", StringComparison.Ordinal))
+            .OrderByDescending(e => e.IsCalculatorRelated)
             .ThenBy(e => e.Transport)
             .ThenBy(e => e.VidPid)
             .ToArray();
     }
 
-    public static string DescribeKnownVidPid(ushort vid, ushort pid) => (vid, pid) switch
+    public static string DescribeKnownVidPid(ushort vid, ushort pid) => DescribeCalculatorVidPid(vid, pid) ?? "-";
+
+    private static string? DescribeCalculatorVidPid(ushort vid, ushort pid) => (vid, pid) switch
     {
         (0x066F, 0x3770) => "HP 39GII STMP3770 BootROM HID",
         (0xCAFE, 0x4003) => "FlintOS / ExistOS USB",
@@ -83,10 +86,10 @@ public sealed class UsbDiagnosticsScanner
         (0x03F0, 0x0441) => "HP Prime G1 (Recovery MSC / FW < 8151 HID)",
         (0x03F0, 0x1541) => "HP Prime G1 (FW >= 8151, Rev.A/C)",
         (0x03F0, 0x2441) => "HP Prime G2 (i.MX6ULL - Unsupported)",
-        _ => "-",
+        _ => null,
     };
 
-    private static string DescribeUsbInterfaces(ushort vid, ushort pid, string devDir)
+    private static string? DescribeUsbInterfaces(ushort vid, ushort pid, string devDir)
     {
         string devName = Path.GetFileName(devDir);
         string prefix = devName + ":";
@@ -126,7 +129,7 @@ public sealed class UsbDiagnosticsScanner
             if (hasFls3) return "HP Prime Rev.C FlintOS";
             if (hasCdc) return "HP 39GII FlintOS / ExistOS USB CDC+MSC";
         }
-        return DescribeKnownVidPid(vid, pid);
+        return DescribeCalculatorVidPid(vid, pid);
     }
 
     private void ScanBulkTransport(List<UsbDiagnosticEntry> entries, CancellationToken ct)
@@ -135,7 +138,7 @@ public sealed class UsbDiagnosticsScanner
         foreach (var u in _usbBulk.Enumerate())
         {
             ct.ThrowIfCancellationRequested();
-            string match = DescribeInterfaceTuple(u.VendorId, u.ProductId, u.InterfaceClass, u.InterfaceSubClass, u.InterfaceProtocol);
+            string? match = DescribeInterfaceTuple(u.VendorId, u.ProductId, u.InterfaceClass, u.InterfaceSubClass, u.InterfaceProtocol);
             entries.Add(new UsbDiagnosticEntry(
                 Transport: "USB",
                 VendorId: u.VendorId,
@@ -143,9 +146,10 @@ public sealed class UsbDiagnosticsScanner
                 Manufacturer: u.Manufacturer,
                 Product: u.Product,
                 SerialNumber: u.SerialNumber,
-                MatchDescription: match,
+                MatchDescription: match ?? "-",
                 Path: u.DeviceNodePath,
-                HasAccess: true));
+                HasAccess: true)
+            { IsCalculatorRelated = match is not null });
         }
     }
 
@@ -153,13 +157,13 @@ public sealed class UsbDiagnosticsScanner
     {
         foreach (var b in blocks.Where(x => x.IsHotplug))
         {
-            string match = BlockDeviceHelper.IsEdbVirtualDisk(b)
+            string? match = BlockDeviceHelper.IsEdbVirtualDisk(b)
                 ? "HP 39GII EDB Virtual Disk"
                 : BlockDeviceHelper.IsUserDataMscDisk(b)
                     ? "FlintOS/ExistOS User Data MSC"
                     : BlockDeviceHelper.IsPrimeRecoveryDisk(b)
                         ? "HP Prime G1 Recovery MSC (BXCBOOT0)"
-                        : "Hotplug Block Device";
+                        : null;
 
             entries.Add(new UsbDiagnosticEntry(
                 Transport: "Block",
@@ -168,13 +172,14 @@ public sealed class UsbDiagnosticsScanner
                 Manufacturer: b.Vendor,
                 Product: string.IsNullOrEmpty(b.Label) ? b.Model : $"{b.Model} [{b.Label}]",
                 SerialNumber: string.Empty,
-                MatchDescription: match,
+                MatchDescription: match ?? "Hotplug Block Device",
                 Path: string.IsNullOrEmpty(b.MountPoint) ? b.KernelName : $"{b.KernelName} -> {b.MountPoint}",
-                HasAccess: true));
+                HasAccess: true)
+            { IsCalculatorRelated = match is not null });
         }
     }
 
-    private static string DescribeInterfaceTuple(ushort vid, ushort pid, byte cls, byte sub, byte proto)
+    private static string? DescribeInterfaceTuple(ushort vid, ushort pid, byte cls, byte sub, byte proto)
     {
         if (vid == 0x03F0 && pid == 0x0441 && (cls, sub, proto) == (0x08, 0x06, 0x50))
         {
@@ -186,7 +191,7 @@ public sealed class UsbDiagnosticsScanner
             if ((cls, sub, proto) == (0xFF, 0xF1, 0x02)) return "HP Prime Rev.C FlintOS";
             if ((cls, sub, proto) == (0x02, 0x02, 0x01)) return "HP 39GII FlintOS / ExistOS USB CDC+MSC";
         }
-        return DescribeKnownVidPid(vid, pid);
+        return DescribeCalculatorVidPid(vid, pid);
     }
 
     private static bool TryReadHexByte(string path, out byte value) =>
@@ -218,7 +223,7 @@ public sealed class UsbDiagnosticsScanner
                 continue;
             }
 
-            string match = DescribeUsbInterfaces(vid, pid, dir);
+            string? match = DescribeUsbInterfaces(vid, pid, dir);
             string mfg = ReadSmallFile(Path.Combine(dir, "manufacturer"));
             string prod = ReadSmallFile(Path.Combine(dir, "product"));
             string serial = ReadSmallFile(Path.Combine(dir, "serial"));
@@ -237,9 +242,10 @@ public sealed class UsbDiagnosticsScanner
                 Manufacturer: mfg,
                 Product: prod,
                 SerialNumber: serial,
-                MatchDescription: match,
+                MatchDescription: match ?? "-",
                 Path: dir,
-                HasAccess: hasAccess));
+                HasAccess: hasAccess)
+            { IsCalculatorRelated = match is not null });
         }
     }
 

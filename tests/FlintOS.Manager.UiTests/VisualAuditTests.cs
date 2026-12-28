@@ -304,6 +304,21 @@ public sealed class VisualAuditTests
         // 13: Diagnostics English 960x600 Light
         SelectNav(vm, "diagnostics");
         PopulateDiagnostics(vm.DiagnosticsVm);
+        var diagnosticsView = window.GetVisualDescendants().OfType<DiagnosticsView>().Single();
+        var showAllDevices = diagnosticsView.FindControl<CheckBox>("ShowAllDevicesToggle")!;
+        var diagnosticsGrid = diagnosticsView.FindControl<DataGrid>("DiagnosticsGrid")!;
+        Pump();
+        Assert.Equal("5 / 7", vm.DiagnosticsVm.EntryCountText);
+        Assert.Contains(diagnosticsGrid.ItemsSource!.Cast<UsbDiagnosticEntry>(), entry => entry.ProductId == 0x2441);
+        Assert.DoesNotContain(diagnosticsGrid.ItemsSource!.Cast<UsbDiagnosticEntry>(), entry => entry.VendorId == 0x258A || entry.Path == "/dev/sdb");
+        showAllDevices.IsChecked = true;
+        Pump();
+        Assert.Equal("7", vm.DiagnosticsVm.EntryCountText);
+        Assert.Contains(diagnosticsGrid.ItemsSource!.Cast<UsbDiagnosticEntry>(), entry => entry.VendorId == 0x258A);
+        Assert.Contains(diagnosticsGrid.ItemsSource!.Cast<UsbDiagnosticEntry>(), entry => entry.Path == "/dev/sdb");
+        showAllDevices.IsChecked = false;
+        Pump();
+        Assert.Equal("5 / 7", vm.DiagnosticsVm.EntryCountText);
         vm.DiagnosticsVm.ProbeOutput = "PING: PONG | FLASHINFO: 1024 blocks x 64 pages x 2048 B";
         CaptureAndAssertNoClipping(window, "13_diagnostics_en_960.png");
 
@@ -440,11 +455,15 @@ public sealed class VisualAuditTests
 
     private static void PopulateDiagnostics(DiagnosticsViewModel vm)
     {
-        vm.Entries.Clear();
-        vm.Entries.Add(new UsbDiagnosticEntry("HID", 0x066F, 0x3770, "Freescale", "STMP3770", "", "HP 39GII BootROM HID", "/dev/hidraw0"));
-        vm.Entries.Add(new UsbDiagnosticEntry("HID", 0x03F0, 0x1541, "HP", "HP Prime", "5CD9180XYZ", "HP Prime G1 (Rev.A/C)", "/dev/hidraw1"));
-        vm.Entries.Add(new UsbDiagnosticEntry("Block", 0, 0, "FlintOS", "EOSRECDISK", "", "HP 39GII EDB Virtual Disk", "/dev/sda"));
-        vm.Entries.Add(new UsbDiagnosticEntry("USB", 0xCAFE, 0x4003, "HP", "HP 39GII", "CNA00000000", "FlintOS USB CDC+MSC", "/sys/bus/usb/devices/1-2"));
+        vm.SetScanResults([
+            new UsbDiagnosticEntry("HID", 0x066F, 0x3770, "Freescale", "STMP3770", "", "HP 39GII BootROM HID", "/dev/hidraw0") { IsCalculatorRelated = true },
+            new UsbDiagnosticEntry("HID", 0x03F0, 0x1541, "HP", "HP Prime", "5CD9180XYZ", "HP Prime G1 (Rev.A/C)", "/dev/hidraw1") { IsCalculatorRelated = true },
+            new UsbDiagnosticEntry("Block", 0, 0, "FlintOS", "EOSRECDISK", "", "HP 39GII EDB Virtual Disk", "/dev/sda") { IsCalculatorRelated = true },
+            new UsbDiagnosticEntry("USB", 0xCAFE, 0x4003, "HP", "HP 39GII", "CNA00000000", "FlintOS USB CDC+MSC", "/sys/bus/usb/devices/1-2") { IsCalculatorRelated = true },
+            new UsbDiagnosticEntry("HID", 0x03F0, 0x2441, "HP", "HP Prime G2", "", "HP Prime G2 (Unsupported)", "/dev/hidraw2", HasAccess: false) { IsCalculatorRelated = true },
+            new UsbDiagnosticEntry("HID", 0x258A, 0x013B, "Peripheral", "USB Keyboard", "", "-", "/dev/hidraw3"),
+            new UsbDiagnosticEntry("Block", 0, 0, "Generic", "External disk", "", "Hotplug Block Device", "/dev/sdb"),
+        ]);
     }
 
     private static (MainWindow Window, MainWindowViewModel Vm) CreateFixture()

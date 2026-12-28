@@ -45,6 +45,7 @@ public sealed record UsbDiagnosticEntry(
     string Path,
     bool HasAccess = true)
 {
+    public bool IsCalculatorRelated { get; init; }
     public string VidPid => VendorId == 0 && ProductId == 0 ? "----:----" : $"{VendorId:X4}:{ProductId:X4}";
 }
 

@@ -10,21 +10,26 @@ Cross-platform desktop utility for backing up calculator Flash memory, flashing 
 
 | Model | Status | Capabilities |
 | :--- | :--- | :--- |
-| **HP 39GII** (`STMP3770`) | Full | BootROM HID RAM-boot (`066f:3770`), EDB `FLASHINFO` / `READP` raw 128 MiB NAND backup & restore, `OSLoader.sb` / `FlintOS.sys` flashing with `BUFCHK` retry & `MKNCB`, USB MSC file manager (supports both MBR-partitioned and superfloppy volumes), reboot |
-| **HP Prime G1 Rev.C** (`S3C2416`) | Full | BXCBOOT0 recovery (`03f0:0441` MSC BOT) probe, safe 1 MiB `FlintOS-prime-revc-bootloader.rom` boot-slot flash, verified stock OS restore, and reboot; FlintOS OS mode (`cafe:4003` `FF/F1/02`) detection, status probe, and remote reboot to Bootloader; FlintOS Bootloader (`cafe:4003` `FF/F1/01`) `FLINTOS.ROM` DDR RAM-boot, persistent NAND FAT16 flashing with readback CRC-32 verification, FAT16 formatting, NAND 4-bit ECC tail-block self-test, virtual NAND dump (per-128 KiB CRC-32 verified), and read-only FAT16 browse/download; pure-C# dual-boot bundler; stock HID (`03f0:1541`/`0441`) diagnostics (UTF-16LE calculator names) and `0xF9` multi-file logical backup (`.hpbackup.zip` with per-file `0xF7` CRC16-CCITT and archive SHA-256 verification) |
-| **HP Prime G2** (`i.MX6ULL`) | Detection Only | Identified (`03f0:2441`) and warned so G1 images are never applied by mistake |
+| **HP 39GII** (`STMP3770`) | Supported | USB HID `cafe:4008`: telemetry, remote calc, file read/write, and power control in OS mode; 128 MiB NAND backup, block `31..159` restore, `OSLoader.sb` / `FlintOS.sys` flashing, and read-only file browsing in maintenance mode. Also supports BootROM `066f:3770` RAM boot and older `cafe:4007` / EDB / MSC firmware |
+| **HP Prime G1 Rev.C** (`S3C2416`) | Supported | USB HID `cafe:4009` (OS) and `cafe:400a` (Bootloader): telemetry, remote calc, file management, RAM boot, verified NAND flashing, FAT16 formatting, NAND self-test, and virtual NAND dump. Also supports BXCBOOT0 recovery `03f0:0441` for the 1 MiB boot slot and stock OS restore, dual-boot bundling, stock HID `03f0:1541` logical backup, and older `cafe:4003` / `4004` / `4005` firmware |
+| **HP Prime G2** (`i.MX6ULL`) | Detection only | Identified (`03f0:2441`) and blocked from G1 firmware writes |
 
-> Cross-platform transports: Linux uses `usbdevfs` / `O_DIRECT` / `udisksctl`; Windows uses MS OS 1.0 (WCID) auto-bound `WinUSB` (driverless `cafe:4003`) + `IOCTL_SCSI_PASS_THROUGH_DIRECT` (`03f0:0441` recovery; requires Administrator privileges or Zadig WinUSB) + `FILE_FLAG_NO_BUFFERING` + removable volume discovery/eject; macOS uses bundled `libusb-1.0.dylib` inside `.app` (recovery may require unmounting or elevated privileges) + `F_NOCACHE` (non-variadic `__fcntl`) + `diskutil`. BXCBOOT0 writes are strictly bounded to `0x00000000..0x000FFFFF` (1 MiB boot slot) and unconditionally block bootloader-update opcodes `0x0000BEC6` / `0x0000BEC7`.
+> Platform transports: Linux uses `hidraw`, `usbdevfs`, `O_DIRECT`, and `udisksctl`; Windows uses native HID, WinUSB, `IOCTL_SCSI_PASS_THROUGH_DIRECT`, and removable volume APIs; macOS uses native HID, bundled `libusb-1.0.dylib`, and `diskutil`. HP Prime stock recovery `03f0:0441` exposes an 8 MiB virtual FAT16 disk; raw NAND is not accessible here, and writes stay within the 1 MiB boot slot `0x00000000..0x000FFFFF`.
 
-> Note: Verified on real hardware and protocol docs — stock HP Prime G1 Rev.C `BXCBOOT0` recovery mode (`03f0:0441`, `HP Prime update`) exposes only a virtual FAT16 disk (`HP CALC DEV`) and does not support reading raw 256 MiB NAND over standard SCSI `READ(10)`.
+## USB notes
+
+* **USB IDs**: HP 39GII uses `cafe:4008`; HP Prime Rev.C uses `cafe:4009` for OS and `cafe:400a` for Bootloader. Older `cafe:4003`, `4004`, `4005`, and `4007` firmware remains supported for upgrades.
+* **Reselect after rebooting to Bootloader**: after rebooting from OS into Bootloader, refresh and select the Bootloader entry before flashing, backing up, restoring, formatting, or running self-tests.
+* **HP 39GII raw restore**: accepts block-aligned archives within blocks `31..159` with zero ECC errors. If a flash write is interrupted, recover through `ON/C` + USB BootROM mode.
+* **HP 39GII logs**: kernel logs stay on hardware UART.
 
 ## Architecture
 
-- `src/FlintOS.Manager.Core`: Hardware-agnostic models, checksum helpers (`EDB` 0x5A additive, `CRC16-CCITT`, `CRC-32`, `MD5`, `SHA-256`), backup archive manifest service, operation logging, and backend interfaces.
-- `src/FlintOS.Manager.Devices`: `HidSharp` and Linux `usbdevfs` USB bulk transports, cross-platform direct block EDB transports (`O_DIRECT | O_SYNC` on Linux, `FILE_FLAG_NO_BUFFERING` on Windows), mounted MSC directory filesystem, interface-aware USB diagnostics scanner, `Hp39gii` backend (`Stmp3770Sbloader` + `EdbProtocolClient`), and `HpPrime` backend (`PrimePreamble` + `PrimeBxcBoot0Client` + `PrimeFls2Client` + `Fat16ImagePatcher` + `PrimeStage2FileSystem` + `PrimeFirmwareBundler` + `PrimeHidProtocol`).
-- `src/FlintOS.Manager.App`: Restrained Semi.Avalonia desktop client with compiled bindings and light/dark + zh-CN/en-US switching.
-- `tests/FlintOS.Manager.Tests`: xUnit tests covering protocol framing, retries, checksums, archive verification, block-device classification/partition parsing, and filesystem containment.
-- `tests/FlintOS.Manager.UiTests`: Avalonia Headless + Skia visual rendering and layout boundary tests across all pages.
+- `src/FlintOS.Manager.Core`: Models, checksums, backup manifest service, operation logs, and backend interfaces.
+- `src/FlintOS.Manager.Devices`: FHID v2 client and filesystem, HID / USB bulk / block transports, USB diagnostics scanner, and HP 39GII / HP Prime backends.
+- `src/FlintOS.Manager.App`: Semi.Avalonia desktop app with light/dark themes and Chinese/English localization.
+- `tests/FlintOS.Manager.Tests`: xUnit tests for protocol framing, archives, and device backends.
+- `tests/FlintOS.Manager.UiTests`: Avalonia Headless rendering tests.
 
 ## Linux udev Rules
 

@@ -10,21 +10,26 @@
 
 | 型号 | 状态 | 能力 |
 | :--- | :--- | :--- |
-| **HP 39GII** (`STMP3770`) | 完整支持 | BootROM HID RAM 启动（`066f:3770`）、EDB `FLASHINFO` / `READP` 128 MiB 原始 NAND 备份与恢复、`OSLoader.sb` / `FlintOS.sys` 烧录（含 `BUFCHK` 重试与 `MKNCB`）、USB MSC 文件管理（支持 MBR 分区与 superfloppy 卷）、重启控制 |
-| **HP Prime G1 Rev.C** (`S3C2416`) | 完整支持 | BXCBOOT0 恢复模式（`03f0:0441` MSC BOT）探测、安全 1 MiB `FlintOS-prime-revc-bootloader.rom` 引导槽位烧录、官方 OS 校验恢复与重启；FlintOS 系统模式（`cafe:4003` `FF/F1/02`）识别、状态探测与远程重启进入 Bootloader；FlintOS Bootloader（`cafe:4003` `FF/F1/01`）`FLINTOS.ROM` DDR RAM 启动、NAND FAT16 持久化烧录（物理回读 CRC-32 校验）、FAT16 格式化、NAND 4-bit ECC 尾块自检、虚拟 NAND 导出（每 128 KiB CRC-32 校验）与只读 FAT16 文件浏览/下载；纯 C# 双启动包构建；官方 HID（`03f0:1541`/`0441`）诊断（识别 UTF-16LE 设备名）与 `0xF9` 多文件逻辑备份（`.hpbackup.zip`，逐文件 `0xF7` CRC16-CCITT 校验与归档 SHA-256 校验） |
-| **HP Prime G2** (`i.MX6ULL`) | 仅识别 | 识别（`03f0:2441`）并提示，防止误刷 G1 固件镜像 |
+| **HP 39GII** (`STMP3770`) | 支持 | USB HID `cafe:4008`：系统下支持状态查询、远程计算、文件读写与电源控制；维护模式下支持 128 MiB NAND 备份、块 `31..159` 恢复、`OSLoader.sb` / `FlintOS.sys` 烧录与只读文件浏览。另支持 BootROM `066f:3770` RAM 启动，并兼容旧版 `cafe:4007`、EDB 与 USB MSC |
+| **HP Prime G1 Rev.C** (`S3C2416`) | 支持 | USB HID `cafe:4009`（系统）与 `cafe:400a`（Bootloader）：支持状态查询、远程计算、文件管理、RAM 启动、NAND 烧录与回读校验、FAT16 格式化、NAND 自检与虚拟 NAND 导出。另支持 BXCBOOT0 恢复模式 `03f0:0441` 刷写 1 MiB 引导槽与还原官方 OS、离线双启动打包、官方 HID `03f0:1541` 逻辑备份，并兼容旧版 `cafe:4003` / `4004` / `4005` |
+| **HP Prime G2** (`i.MX6ULL`) | 仅识别 | 识别 `03f0:2441` 并提示不兼容 G1 固件 |
 
-> 跨平台传输层：Linux 使用 `usbdevfs` / `O_DIRECT` / `udisksctl`；Windows 使用 MS OS 1.0 (WCID) 自动绑定 `WinUSB`（`cafe:4003` 免装驱动）+ `IOCTL_SCSI_PASS_THROUGH_DIRECT`（`03f0:0441` Recovery，需管理员权限或通过 Zadig 切换 WinUSB）+ `FILE_FLAG_NO_BUFFERING` + 可移动卷发现/安全弹出；macOS 使用内置于 `.app` 的 `libusb-1.0.dylib`（Recovery 需卸载卷或提权）+ `F_NOCACHE`（`__fcntl` 非变参调用）+ `diskutil`。BXCBOOT0 写操作仅允许 `0x00000000..0x000FFFFF`（1 MiB 引导槽位）并无条件屏蔽 Bootloader 更新操作码 `0x0000BEC6` / `0x0000BEC7`。
+> 跨平台传输说明：Linux 使用 `hidraw`、`usbdevfs`、`O_DIRECT` 与 `udisksctl`；Windows 使用原生 HID、WinUSB、`IOCTL_SCSI_PASS_THROUGH_DIRECT` 与可移动卷接口；macOS 使用原生 HID、`libusb-1.0.dylib` 与 `diskutil`。HP Prime 原厂恢复模式 `03f0:0441` 仅暴露 8 MiB 虚拟 FAT16 磁盘，不支持导出原始 NAND；写操作限定在 1 MiB 引导槽 `0x00000000..0x000FFFFF`。
 
-> 注：经实机与协议核实，HP Prime G1 Rev.C 原厂 `BXCBOOT0` 恢复模式（`03f0:0441`，`HP Prime update`）对外仅暴露虚拟 FAT16 磁盘（`HP CALC DEV`），不支持通过标准 SCSI `READ(10)` 导出 256 MiB 原始 NAND 固件。
+## USB 协议与使用说明
+
+* **USB 身份**：HP 39GII 统一使用 `cafe:4008`；HP Prime Rev.C 系统使用 `cafe:4009`，Bootloader 使用 `cafe:400a`。旧版 `cafe:4003` / `4004` / `4005` / `4007` 固件仍可识别与升级。
+* **切换 Bootloader 后重新选择**：从系统重启进入 Bootloader 后，点击刷新并选中新出现的 Bootloader 设备，再执行烧录、备份、恢复、格式化或自检。
+* **HP 39GII 原始恢复范围**：只接受块对齐且无不可纠正 ECC 的块 `31..159` 归档。写入中断时可通过 `ON/C` + USB 的 BootROM 路径重新引导恢复。
+* **HP 39GII 调试输出**：内核日志通过硬件 UART 输出。
 
 ## 工程结构
 
-- `src/FlintOS.Manager.Core`：硬件无关数据模型、校验工具（`EDB` `0x5A` 累加校验、`CRC16-CCITT`、`CRC-32`、`MD5`、`SHA-256`）、备份归档清单服务、操作日志服务与后端接口。
-- `src/FlintOS.Manager.Devices`：`HidSharp` 与 Linux `usbdevfs` USB Bulk 传输层、跨平台直接块设备 EDB 传输（Linux `O_DIRECT | O_SYNC`、Windows `FILE_FLAG_NO_BUFFERING`）、已挂载 MSC 目录文件系统、USB 接口级诊断扫描器、`Hp39gii` 后端（`Stmp3770Sbloader` + `EdbProtocolClient`）与 `HpPrime` 后端（`PrimePreamble` + `PrimeBxcBoot0Client` + `PrimeFls2Client` + `Fat16ImagePatcher` + `PrimeStage2FileSystem` + `PrimeFirmwareBundler` + `PrimeHidProtocol`）。
-- `src/FlintOS.Manager.App`：克制风格的 Semi.Avalonia 桌面客户端，启用编译期绑定，支持亮/暗主题与中/英文切换。
-- `tests/FlintOS.Manager.Tests`：xUnit 单元测试，覆盖协议帧编码、重试、校验、备份归档校验、块设备识别/分区解析与路径越界防护。
-- `tests/FlintOS.Manager.UiTests`：基于 Avalonia Headless + Skia 的全页面无头渲染与边界回归测试。
+- `src/FlintOS.Manager.Core`：数据模型、校验工具、备份清单服务、操作日志与后端接口。
+- `src/FlintOS.Manager.Devices`：FHID v2 协议客户端与文件系统、HID / USB Bulk / 块设备传输层、USB 诊断扫描器、HP 39GII 与 HP Prime 后端（含旧协议兼容）。
+- `src/FlintOS.Manager.App`：Semi.Avalonia 桌面客户端，支持亮/暗主题与中/英文切换。
+- `tests/FlintOS.Manager.Tests`：xUnit 协议、归档与设备后端单元测试。
+- `tests/FlintOS.Manager.UiTests`：Avalonia Headless 页面渲染回归测试。
 
 ## Linux udev 规则
 

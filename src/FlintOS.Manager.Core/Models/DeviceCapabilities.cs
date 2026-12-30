@@ -22,4 +22,5 @@ public enum DeviceCapabilities
     RemoteCalc = 1 << 15,
     OtaFlash = 1 << 16,
     PowerOff = 1 << 17,
+    WriteFiles = 1 << 18,
 }

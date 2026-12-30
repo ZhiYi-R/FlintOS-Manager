@@ -14,6 +14,7 @@ public sealed class Hp39giiBackend : ICalculatorBackend
     private readonly IOperationLogService _log;
     private readonly Stmp3770Sbloader _sbloader;
     private readonly FlintHidProtocol _fhid;
+    private readonly FlintHidClient _fhid2;
 
     public CalculatorModel Model => CalculatorModel.Hp39gii;
     public string DisplayName => "HP 39GII";
@@ -31,6 +32,7 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         _log = log;
         _sbloader = new Stmp3770Sbloader(hid);
         _fhid = new FlintHidProtocol(hid);
+        _fhid2 = new FlintHidClient(hid);
     }
 
     public bool Supports(DeviceDescriptor device) => device.Model == CalculatorModel.Hp39gii;
@@ -38,6 +40,40 @@ public sealed class Hp39giiBackend : ICalculatorBackend
     public async Task<IReadOnlyList<DeviceDescriptor>> DiscoverAsync(CancellationToken ct = default)
     {
         var devices = new List<DeviceDescriptor>();
+
+        var v2Candidates = _hid.Enumerate(FlintHidClient.VendorId, FlintHidClient.Hp39Pid);
+        var activeV2Paths = new HashSet<string>(v2Candidates.Select(h => h.DevicePath), StringComparer.Ordinal);
+        FlintHidClient.PruneHelloCacheForModel(FlintModelId.Hp39gii, activeV2Paths);
+
+        foreach (var h in v2Candidates)
+        {
+            FlintHidHello? hello = await _fhid2.TryHelloAsync(h, ct).ConfigureAwait(false);
+            if (hello is null || hello.Value.Model != FlintModelId.Hp39gii ||
+                hello.Value.Stage is not (FlintStage.Os or FlintStage.Bootloader))
+            {
+                continue;
+            }
+            var mode = hello.Value.Stage == FlintStage.Bootloader
+                ? DeviceConnectionMode.FlintHidBootloader
+                : DeviceConnectionMode.FlintHidOs;
+            devices.Add(new DeviceDescriptor(
+                Id: $"hp39gii-fhid2-{(mode == DeviceConnectionMode.FlintHidOs ? "os" : "bl")}:{h.DevicePath}",
+                Model: CalculatorModel.Hp39gii,
+                Mode: mode,
+                DisplayName: mode == DeviceConnectionMode.FlintHidOs
+                    ? "HP 39GII (FlintOS HID v2)"
+                    : "HP 39GII (Bootloader HID v2)",
+                VendorId: h.VendorId,
+                ProductId: h.ProductId,
+                TransportPath: h.DevicePath,
+                MountPoint: null,
+                SerialNumber: string.IsNullOrWhiteSpace(h.SerialNumber) ? null : h.SerialNumber,
+                Capabilities: FlintHidClient.MapCaps(hello.Value) |
+                              ((hello.Value.Caps & (FlintHidCaps.Ota | FlintHidCaps.LoaderImage)) != 0
+                                  ? DeviceCapabilities.FlashFlintOs
+                                  : DeviceCapabilities.None),
+                Notes: "HP 39GII USB HID (CAFE:4008)."));
+        }
 
         foreach (var h in _hid.Enumerate(FlintHidProtocol.VendorId, FlintHidProtocol.PidHp39giiComposite))
         {
@@ -112,10 +148,8 @@ public sealed class Hp39giiBackend : ICalculatorBackend
                 MountPoint: null,
                 SerialNumber: string.IsNullOrWhiteSpace(h.SerialNumber) ? null : h.SerialNumber,
                 Capabilities: DeviceCapabilities.BootRamLoader |
-                              DeviceCapabilities.BackupRawFlash |
-                              DeviceCapabilities.FlashFlintOs |
                               DeviceCapabilities.DiagnosticProbe,
-                Notes: "STMP3770 USB HID recovery mode (ON+C). Can RAM-boot OSLoader.sb for lossless backup or flashing."));
+                Notes: "STMP3770 BootROM recovery mode (ON+C). RAM-boot OSLoader.sb, then refresh and select the maintenance loader."));
         }
 
         if (OperatingSystem.IsLinux())
@@ -155,7 +189,7 @@ public sealed class Hp39giiBackend : ICalculatorBackend
                         TransportPath: b.KernelName,
                         MountPoint: b.MountPoint,
                         SerialNumber: null,
-                        Capabilities: DeviceCapabilities.ManageFiles,
+                        Capabilities: DeviceCapabilities.ManageFiles | DeviceCapabilities.WriteFiles,
                         Notes: "FlintOS user FatFs volume exposed over USB Mass Storage."));
                 }
             }
@@ -213,13 +247,23 @@ public sealed class Hp39giiBackend : ICalculatorBackend
                 TransportPath: b.KernelName,
                 MountPoint: b.MountPoint,
                 SerialNumber: null,
-                Capabilities: DeviceCapabilities.ManageFiles,
+                Capabilities: DeviceCapabilities.ManageFiles | DeviceCapabilities.WriteFiles,
                 Notes: "FlintOS user FatFs volume exposed over USB Mass Storage."));
         }
     }
 
     public async Task<FlashGeometry> QueryGeometryAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device) && device.Mode == DeviceConnectionMode.FlintHidBootloader)
+        {
+            var v2HidDev = _fhid2.RequireDevice(device);
+            return await _fhid2.UseAsync(v2HidDev, s =>
+            {
+                var disk = FlintHidClient.Disk(s, ct);
+                return Hp39giiFlashLayout.CreateGeometry(disk.Blocks, disk.PagesPerBlock, disk.PageSize);
+            }, ct).ConfigureAwait(false);
+        }
+
         if (device.Mode != DeviceConnectionMode.EdbLoader)
         {
             return DefaultGeometry;
@@ -280,24 +324,105 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            if (device.Mode != DeviceConnectionMode.FlintHidBootloader)
+            {
+                return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
+                    "Switch HP 39GII to Bootloader maintenance mode, refresh, and select it before backing up raw NAND.");
+            }
+            Directory.CreateDirectory(outputDirectory);
+            string v2PartialPath = "";
+            string v2ImagePath = "";
+            bool ownsPartial = false;
+            bool ownsImage = false;
+            try
+            {
+                var v2HidDev = _fhid2.RequireDevice(device);
+                return await _fhid2.UseAsync(v2HidDev, s =>
+                {
+                    var hello = FlintHidClient.ReadHello(s, ct);
+                    if (hello.Model != FlintModelId.Hp39gii || hello.Stage != FlintStage.Bootloader)
+                        throw new IOException("Device is not in HP 39GII Bootloader mode.");
+                    if ((hello.Caps & FlintHidCaps.NandRead) == 0)
+                        throw new IOException("Bootloader does not support NAND read.");
+                    var disk = FlintHidClient.Disk(s, ct);
+                    if (disk.AddressKind != 0 || disk.PageSize != Hp39giiFlashLayout.PageSizeBytes ||
+                        disk.PagesPerBlock != Hp39giiFlashLayout.PagesPerBlock ||
+                        disk.Blocks < Hp39giiFlashLayout.DataBlock)
+                        throw new IOException("Unsupported HP 39GII NAND geometry.");
+                    var geometry = Hp39giiFlashLayout.CreateGeometry(disk.Blocks, disk.PagesPerBlock, disk.PageSize);
+                    uint sBlock = startBlock ?? 0;
+                    if (sBlock >= disk.Blocks) throw new IOException($"Start block {sBlock} exceeds NAND block count ({disk.Blocks}).");
+                    uint bCount = blockCount ?? (disk.Blocks - sBlock);
+                    if (bCount == 0 || (ulong)sBlock + bCount > disk.Blocks)
+                        throw new IOException($"Block range {sBlock}..{(ulong)sBlock + bCount - 1} exceeds NAND ({disk.Blocks} blocks).");
+                    ulong startOffset64 = (ulong)sBlock * (ulong)geometry.BlockSizeBytes;
+                    ulong size64 = (ulong)bCount * (ulong)geometry.BlockSizeBytes;
+                    if (startOffset64 > uint.MaxValue || size64 == 0 || size64 > uint.MaxValue)
+                        throw new IOException("FHID v2 backup range does not fit a 32-bit stream.");
+                    string stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss");
+                    string fileName = $"hp39gii-nand-b{sBlock}-{sBlock + bCount - 1}-{stamp}.bin";
+                    v2ImagePath = Path.Combine(outputDirectory, fileName);
+                    v2PartialPath = v2ImagePath + "." + Guid.NewGuid().ToString("N") + ".partial";
+                    var badPages = new SortedSet<uint>();
+                    void OnFlags(uint offset, uint count)
+                    {
+                        ulong end = (ulong)offset + count;
+                        for (ulong pos = offset; pos < end; pos += disk.PageSize)
+                        {
+                            ulong absolutePage = ((ulong)sBlock * geometry.PagesPerBlock) + (pos / disk.PageSize);
+                            if (absolutePage <= uint.MaxValue) badPages.Add((uint)absolutePage);
+                        }
+                    }
+                    long written;
+                    using (var output = new FileStream(v2PartialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        ownsPartial = true;
+                        written = FlintHidClient.Download(s, FlintHidResource.Nand, (uint)startOffset64,
+                            (uint)size64, ReadOnlySpan<byte>.Empty, output, OnFlags, progress, ct);
+                    }
+                    if ((ulong)written != size64) throw new IOException($"NAND backup short write: {written}/{size64} bytes.");
+                    File.Move(v2PartialPath, v2ImagePath, overwrite: false);
+                    ownsPartial = false;
+                    ownsImage = true;
+                    progress?.Report(new FlashOperationProgress("Verify SHA-256", written, written, 0, 0, 0, null, "Computing SHA-256 digest..."));
+                    string sha256 = ChecksumUtils.ComputeFileSha256HexAsync(v2ImagePath, ct).GetAwaiter().GetResult();
+                    var badList = badPages.ToArray();
+                    var manifest = new FlashBackupManifest(
+                        SchemaVersion: FlashBackupManifest.CurrentSchemaVersion,
+                        CalculatorModel: CalculatorModel.Hp39gii,
+                        BackupKind: BackupKind.RawNand,
+                        CreatedUtc: DateTimeOffset.UtcNow,
+                        SourceMode: device.Mode,
+                        ImageFileName: fileName,
+                        ImageSizeBytes: written,
+                        Sha256: sha256,
+                        Geometry: geometry,
+                        StartBlock: sBlock,
+                        BlockCount: bCount,
+                        BadEccPages: badList,
+                        Notes: badList.Length == 0
+                            ? "Physical NAND dump verified with CRC32."
+                            : $"{badList.Length} page(s) reported uncorrectable ECC during read.");
+                    string manifestPath = _archives.WriteManifestAsync(v2ImagePath, manifest, ct).GetAwaiter().GetResult();
+                    return new FlashBackupResult(true, v2ImagePath, manifestPath, manifest, badList,
+                        $"Backup saved to {fileName} ({badList.Length} bad ECC page(s)).");
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or OperationCanceledException)
+            {
+                try { if (ownsPartial && File.Exists(v2PartialPath)) File.Delete(v2PartialPath); } catch { }
+                try { if (ownsImage && File.Exists(v2ImagePath)) File.Delete(v2ImagePath); } catch { }
+                return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(), ex.Message);
+            }
+        }
+
         DeviceDescriptor edbDevice = device;
         if (device.Mode == DeviceConnectionMode.BootRomHid)
         {
-            if (string.IsNullOrWhiteSpace(ramLoaderPath) || !File.Exists(ramLoaderPath))
-            {
-                return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
-                    "Select a valid OSLoader.sb with READP/FLASHINFO support to RAM-boot first.");
-            }
-
-            var bootRes = await BootRamLoaderAsync(device, ramLoaderPath, progress, ct).ConfigureAwait(false);
-            if (!bootRes.Success)
-            {
-                return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(), bootRes.Message);
-            }
-
-            progress?.Report(new FlashOperationProgress("Wait EDB", 0, 1, 0, 0, 0, null, "Waiting for OSLoader EDB USB enumeration..."));
-            edbDevice = await WaitForEdbDeviceAsync(TimeSpan.FromSeconds(25), ct).ConfigureAwait(false)
-                ?? throw new TimeoutException("Timed out waiting for HP 39GII EDB disk after RAM-booting OSLoader.sb.");
+            return new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
+                "Boot OSLoader.sb to RAM first, then refresh and select the maintenance loader.");
         }
 
         if (edbDevice.Mode != DeviceConnectionMode.EdbLoader)
@@ -365,6 +490,49 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            if (device.Mode != DeviceConnectionMode.FlintHidBootloader)
+            {
+                return OperationResult.Fail("Switch HP 39GII to Bootloader maintenance mode before restoring NAND.");
+            }
+            var v2Verify = await _archives.VerifyArchiveAsync(archive, ct).ConfigureAwait(false);
+            if (!v2Verify.IsValid) return OperationResult.Fail($"Backup verification failed: {v2Verify.Message}");
+            try
+            {
+                var v2HidDev = _fhid2.RequireDevice(device);
+                return await _fhid2.UseAsync(v2HidDev, s =>
+                {
+                    var hello = FlintHidClient.ReadHello(s, ct);
+                    if (hello.Model != FlintModelId.Hp39gii || hello.Stage != FlintStage.Bootloader)
+                        throw new IOException("Device is not in HP 39GII Bootloader mode.");
+                    if ((hello.Caps & FlintHidCaps.NandRestore) == 0)
+                        throw new IOException("Bootloader does not support raw NAND restore.");
+                    var disk = FlintHidClient.Disk(s, ct);
+                    if (disk.AddressKind != 0 || disk.PageSize != Hp39giiFlashLayout.PageSizeBytes ||
+                        disk.PagesPerBlock != Hp39giiFlashLayout.PagesPerBlock ||
+                        disk.Blocks < Hp39giiFlashLayout.DataBlock)
+                        throw new IOException("Unsupported HP 39GII NAND geometry.");
+                    var geometry = Hp39giiFlashLayout.CreateGeometry(disk.Blocks, disk.PagesPerBlock, disk.PageSize);
+                    ValidateHp39RestoreRange(archive.Manifest, geometry);
+                    ulong baseOffset64 = (ulong)archive.Manifest.StartBlock * (ulong)geometry.BlockSizeBytes;
+                    if (baseOffset64 > uint.MaxValue || archive.Manifest.ImageSizeBytes > uint.MaxValue)
+                        throw new IOException("Restore range exceeds 32-bit stream limit.");
+                    using var input = new FileStream(archive.ImagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (input.Length != archive.Manifest.ImageSizeBytes)
+                        throw new IOException("Backup image file length differs from its manifest.");
+                    uint written = FlintHidClient.Upload(s, FlintHidResource.Nand, (uint)baseOffset64,
+                        ReadOnlySpan<byte>.Empty, input, (uint)input.Length, boot: false, progress, ct);
+                    if ((long)written != input.Length) throw new IOException($"Restore short write: {written}/{input.Length} bytes.");
+                    return OperationResult.Ok($"Restored {archive.Manifest.BlockCount} block(s) starting at block {archive.Manifest.StartBlock}.");
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or OperationCanceledException)
+            {
+                return OperationResult.Fail(ex.Message);
+            }
+        }
+
         if (device.Mode != DeviceConnectionMode.EdbLoader)
         {
             return OperationResult.Fail("Connect HP 39GII in EDB Loader mode to restore raw NAND.");
@@ -390,26 +558,17 @@ public sealed class Hp39giiBackend : ICalculatorBackend
             return OperationResult.Fail(compat.Message);
         }
 
-        uint startBlock = archive.Manifest.StartBlock;
-        uint offsetBytes = 0;
-        if (!allowProtectedBlocks && startBlock < 22)
+        try
         {
-            uint skipBlocks = 22 - startBlock;
-            if (skipBlocks >= archive.Manifest.BlockCount)
-            {
-                return OperationResult.Fail("Archive contains only protected NCB/boot blocks (0..21). Enable protected block override explicitly if intended.");
-            }
-            offsetBytes = skipBlocks * (uint)geometry.BlockSizeBytes;
-            startBlock = 22;
-            _log.Warn("HP39GII", $"Skipping protected blocks 0..21; restoring starting from block {startBlock}.");
+            ValidateHp39RestoreRange(archive.Manifest, geometry);
         }
+        catch (InvalidDataException ex)
+        {
+            return OperationResult.Fail(ex.Message);
+        }
+        uint startBlock = archive.Manifest.StartBlock;
 
         await using var fs = new FileStream(archive.ImagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
-        if (offsetBytes > 0)
-        {
-            fs.Seek(offsetBytes, SeekOrigin.Begin);
-        }
-
         await client.FlashImageAsync(
             fs,
             startBlock * geometry.PagesPerBlock,
@@ -429,7 +588,7 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         IProgress<FlashOperationProgress>? progress = null,
         CancellationToken ct = default) =>
         Task.FromResult(new FlashBackupResult(false, "", "", null, Array.Empty<uint>(),
-            "HP 39GII uses raw NAND backup or MSC file copy rather than HID logical archive backup."));
+            "HP 39GII does not support HID logical archive backup; use raw NAND backup instead."));
 
     public async Task<OperationResult> FlashFirmwareAsync(
         DeviceDescriptor device,
@@ -451,22 +610,75 @@ public sealed class Hp39giiBackend : ICalculatorBackend
             }
         }
 
+        if (FlintHidClient.IsV2(device))
+        {
+            if (device.Mode != DeviceConnectionMode.FlintHidBootloader)
+            {
+                return OperationResult.Fail("Switch HP 39GII to Bootloader maintenance mode, refresh, and select it before flashing.");
+            }
+            try
+            {
+                var prepared = new List<(FirmwareImageItem Item, byte[] Data, FlintHidResource Resource)>();
+                foreach (var item in enabledImages)
+                {
+                    byte[] data = await File.ReadAllBytesAsync(item.FilePath, ct).ConfigureAwait(false);
+                    if (item.IsBootImage)
+                    {
+                        if (item.TargetPage != Hp39giiFlashLayout.OsLoaderPage)
+                            return OperationResult.Fail($"Boot image target page must be {Hp39giiFlashLayout.OsLoaderPage}; got {item.TargetPage}.");
+                        ValidateHp39LoaderImage(data, item.FilePath);
+                        prepared.Add((item, data, FlintHidResource.LoaderImage));
+                    }
+                    else
+                    {
+                        if (item.TargetPage != Hp39giiFlashLayout.SystemPage)
+                            return OperationResult.Fail($"System image target page must be {Hp39giiFlashLayout.SystemPage}; got {item.TargetPage}.");
+                        ValidateHp39SystemImage(data, item.FilePath);
+                        prepared.Add((item, data, FlintHidResource.SystemImage));
+                    }
+                }
+
+                var v2HidDev = _fhid2.RequireDevice(device);
+                return await _fhid2.UseAsync(v2HidDev, s =>
+                {
+                    var hello = FlintHidClient.ReadHello(s, ct);
+                    if (hello.Model != FlintModelId.Hp39gii || hello.Stage != FlintStage.Bootloader)
+                        throw new IOException("Device is not in HP 39GII Bootloader mode.");
+                    foreach (var entry in prepared)
+                    {
+                        var needed = entry.Resource == FlintHidResource.LoaderImage ? FlintHidCaps.LoaderImage : FlintHidCaps.Ota;
+                        if ((hello.Caps & needed) == 0)
+                            throw new IOException($"Bootloader does not support {entry.Resource} writes.");
+                    }
+                    bool systemIsLast = prepared.Count > 0 && prepared[^1].Resource == FlintHidResource.SystemImage;
+                    for (int i = 0; i < prepared.Count; i++)
+                    {
+                        var entry = prepared[i];
+                        bool boot = spec.RebootAfterFlash && i == prepared.Count - 1 && entry.Resource == FlintHidResource.SystemImage;
+                        using var input = new MemoryStream(entry.Data, writable: false);
+                        uint written = FlintHidClient.Upload(s, entry.Resource, 0, ReadOnlySpan<byte>.Empty,
+                            input, checked((uint)entry.Data.Length), boot, progress, ct);
+                        if (written != entry.Data.Length)
+                            throw new IOException($"{entry.Item.Label} short write: {written}/{entry.Data.Length} bytes.");
+                        _log.Info("HP39GII", $"Flashed {entry.Item.Label} ({written} bytes).");
+                    }
+                    if (spec.RebootAfterFlash && !systemIsLast)
+                    {
+                        FlintHidClient.Power(s, FlintHidPower.Reboot, ct);
+                    }
+                    return OperationResult.Ok($"Flashed {prepared.Count} image(s).");
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or OperationCanceledException)
+            {
+                return OperationResult.Fail(ex.Message);
+            }
+        }
+
         DeviceDescriptor edbDevice = device;
         if (device.Mode == DeviceConnectionMode.BootRomHid)
         {
-            if (!spec.BootLoaderToRamFirst)
-            {
-                return OperationResult.Fail("Device is in BootROM mode; enable 'RAM-boot OSLoader first' or switch to EDB mode.");
-            }
-            var loaderImg = enabledImages.FirstOrDefault(i => i.IsBootImage)
-                ?? enabledImages.First();
-            var bootRes = await BootRamLoaderAsync(device, loaderImg.FilePath, progress, ct).ConfigureAwait(false);
-            if (!bootRes.Success)
-            {
-                return bootRes;
-            }
-            edbDevice = await WaitForEdbDeviceAsync(TimeSpan.FromSeconds(25), ct).ConfigureAwait(false)
-                ?? throw new TimeoutException("Timed out waiting for EDB Loader after RAM-boot.");
+            return OperationResult.Fail("Boot OSLoader.sb to RAM first, then refresh and select the maintenance loader.");
         }
 
         if (edbDevice.Mode != DeviceConnectionMode.EdbLoader)
@@ -501,6 +713,24 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<ICalculatorFileSystem> OpenFileSystemAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            var v2HidDev = _fhid2.RequireDevice(device);
+            var metadata = await _fhid2.UseAsync(v2HidDev, s =>
+            {
+                var hello = FlintHidClient.ReadHello(s, ct);
+                if ((hello.Caps & FlintHidCaps.FileRead) == 0)
+                    throw new IOException("Device does not support file browsing in this mode.");
+                FlintDeviceInfo? info = null;
+                try { if ((hello.Caps & FlintHidCaps.Info) != 0) info = FlintHidClient.Info(s, ct); } catch { }
+                return (hello, info);
+            }, ct).ConfigureAwait(false);
+            long total = metadata.info?.StorageTotalKb * 1024L ?? 0;
+            long free = metadata.info?.StorageFreeKb * 1024L ?? 0;
+            bool readOnly = (metadata.hello.Caps & FlintHidCaps.FileWrite) == 0;
+            return new FlintHidFileSystem(_fhid2, v2HidDev, "HP 39GII FHID", total, free, readOnly);
+        }
+
         if (device.Mode != DeviceConnectionMode.MassStorage)
         {
             throw new InvalidOperationException("Switch HP 39GII to USB MSC Data mode first.");
@@ -531,6 +761,10 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<OperationResult> RebootAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            return await SendV2PowerAsync(device, FlintHidPower.Reboot, "Sent FHID v2 REBOOT to HP 39GII.", ct).ConfigureAwait(false);
+        }
         if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
         {
             var hidDev = FindFhidDevice(device);
@@ -559,6 +793,11 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<FlintDeviceInfo?> QueryFlintInfoAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            var v2HidDev = _fhid2.RequireDevice(device);
+            return await _fhid2.UseAsync(v2HidDev, s => FlintHidClient.Info(s, ct), ct).ConfigureAwait(false);
+        }
         if (device.Mode is not (DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader))
         {
             return null;
@@ -576,6 +815,16 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         RemoteCalcRequest request,
         CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            if (device.Mode != DeviceConnectionMode.FlintHidOs)
+            {
+                return new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0,
+                    "Select HP 39GII FlintOS OS HID v2 mode to run remote calculations.");
+            }
+            var v2HidDev = _fhid2.RequireDevice(device);
+            return await _fhid2.EvaluateAsync(v2HidDev, request, ct).ConfigureAwait(false);
+        }
         if (device.Mode != DeviceConnectionMode.FlintHidOs)
         {
             return new RemoteCalcResult(false, 255, false, string.Empty, string.Empty, 0,
@@ -592,6 +841,10 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<OperationResult> AbortRemoteCalcAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            return await _fhid2.AbortCalcAsync(_fhid2.RequireDevice(device), ct).ConfigureAwait(false);
+        }
         var hidDev = FindFhidDevice(device);
         if (hidDev is null)
         {
@@ -602,6 +855,12 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<OperationResult> RebootToBootloaderAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            if (device.Mode == DeviceConnectionMode.FlintHidBootloader) return OperationResult.Ok("Already in HP 39GII OSLoader HID v2 mode.");
+            return await SendV2PowerAsync(device, FlintHidPower.Bootloader,
+                "Rebooting HP 39GII into Bootloader; refresh and select it once reconnected.", ct).ConfigureAwait(false);
+        }
         if (device.Mode == DeviceConnectionMode.FlintHidBootloader)
         {
             return OperationResult.Ok("Already in HP 39GII OSLoader HID mode.");
@@ -621,6 +880,10 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<OperationResult> PowerOffAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            return await SendV2PowerAsync(device, FlintHidPower.Off, "Power-off command sent to HP 39GII.", ct).ConfigureAwait(false);
+        }
         if (device.Mode is not (DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader))
         {
             return OperationResult.Fail("Power off requires HP 39GII FlintOS HID mode.");
@@ -636,6 +899,22 @@ public sealed class Hp39giiBackend : ICalculatorBackend
 
     public async Task<OperationResult> ProbeDiagnosticsAsync(DeviceDescriptor device, CancellationToken ct = default)
     {
+        if (FlintHidClient.IsV2(device))
+        {
+            try
+            {
+                var info = await QueryFlintInfoAsync(device, ct).ConfigureAwait(false);
+                if (info is null) return OperationResult.Fail("FHID v2 GetInfo failed.");
+                string v2Summary = $"FHID v{info.ProtocolVersion >> 8}.{info.ProtocolVersion & 0xFF} | {info.PlatformName} | {info.Stage} | FW {info.FirmwareVersion} | CPU {info.CpuHz / 1_000_000} MHz | Batt {info.BatteryMv} mV";
+                string v2Detail = $"Heap {info.HeapFreeBytes / 1024}/{info.HeapTotalBytes / 1024} KiB free | Storage {info.StorageFreeKb}/{info.StorageTotalKb} KiB free | NAND {info.NandVirtualBytes / (1024 * 1024)} MiB ({(info.IsNandWritable ? "RW" : "RO")})";
+                _log.Info("HP39GII", v2Summary);
+                return OperationResult.Ok(v2Summary, v2Detail);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException)
+            {
+                return OperationResult.Fail(ex.Message);
+            }
+        }
         if (device.Mode is DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader)
         {
             var hidDev = FindFhidDevice(device);
@@ -675,27 +954,73 @@ public sealed class Hp39giiBackend : ICalculatorBackend
         return OperationResult.Ok(summary);
     }
 
-    private HidDeviceDescriptor? FindFhidDevice(DeviceDescriptor device)
+    internal static void ValidateHp39LoaderImage(byte[] data, string path)
     {
-        var matches = _hid.Enumerate(FlintHidProtocol.VendorId, FlintHidProtocol.PidHp39giiComposite);
-        return matches.FirstOrDefault(d => string.Equals(d.DevicePath, device.TransportPath, StringComparison.Ordinal))
-            ?? matches.FirstOrDefault();
+        if (data.Length < 32 || data.Length > Hp39giiFlashLayout.BlockSizeBytes)
+            throw new InvalidDataException($"Loader image {path} must be 32..131072 bytes.");
+        if (data[20] != (byte)'S' || data[21] != (byte)'T' || data[22] != (byte)'M' || data[23] != (byte)'P')
+            throw new InvalidDataException($"Loader image {path} lacks the STMP marker at bytes 20..23.");
+        uint blocks16 = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(28, 4));
+        if (blocks16 == 0 || blocks16 > 0xFFFFFFFFU / 16U || blocks16 * 16U != data.Length)
+            throw new InvalidDataException($"Loader image {path} STMP block-count header does not match file length.");
     }
 
-    private async Task<DeviceDescriptor?> WaitForEdbDeviceAsync(TimeSpan timeout, CancellationToken ct)
+    internal static void ValidateHp39SystemImage(byte[] data, string path)
     {
-        var deadline = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < deadline)
+        if (data.Length < 32 || data.Length > 4U * 1024U * 1024U)
+            throw new InvalidDataException($"System image {path} must be 32 bytes..4 MiB.");
+        uint magic0 = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0, 4));
+        uint magic1 = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4, 4));
+        if (magic0 != 0xEF5AE0EFU || magic1 != 0xFECDAFDEU)
+            throw new InvalidDataException($"System image {path} lacks the HP 39GII FlintOS first-page magic.");
+    }
+
+    private async Task<OperationResult> SendV2PowerAsync(
+        DeviceDescriptor device,
+        FlintHidPower action,
+        string okMessage,
+        CancellationToken ct)
+    {
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var list = await DiscoverAsync(ct).ConfigureAwait(false);
-            var edb = list.FirstOrDefault(d => d.Mode == DeviceConnectionMode.EdbLoader);
-            if (edb is not null)
+            var v2HidDev = _fhid2.RequireDevice(device);
+            await _fhid2.UseAsync(v2HidDev, s =>
             {
-                return edb;
-            }
-            await Task.Delay(500, ct).ConfigureAwait(false);
+                FlintHidClient.Power(s, action, ct);
+                return true;
+            }, ct).ConfigureAwait(false);
+            _log.Info("HP39GII", okMessage);
+            return OperationResult.Ok(okMessage);
         }
-        return null;
+        catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException)
+        {
+            return OperationResult.Fail($"FHID v2 power command failed: {ex.Message}");
+        }
+    }
+
+    internal static void ValidateHp39RestoreRange(FlashBackupManifest manifest, FlashGeometry deviceGeometry)
+    {
+        if (manifest.CalculatorModel != CalculatorModel.Hp39gii || manifest.BackupKind != BackupKind.RawNand)
+            throw new InvalidDataException("Archive is not an HP 39GII raw NAND backup.");
+        if (manifest.Geometry is null || manifest.Geometry.Blocks != deviceGeometry.Blocks ||
+            manifest.Geometry.PagesPerBlock != deviceGeometry.PagesPerBlock ||
+            manifest.Geometry.PageSizeBytes != deviceGeometry.PageSizeBytes)
+            throw new InvalidDataException("Backup geometry does not exactly match the connected device geometry.");
+        if (manifest.BadEccPages.Count != 0)
+            throw new InvalidDataException("Backup contains pages with uncorrectable ECC errors.");
+        ulong end = (ulong)manifest.StartBlock + manifest.BlockCount;
+        if (manifest.BlockCount == 0 || end > deviceGeometry.Blocks)
+            throw new InvalidDataException("Backup block range exceeds device geometry.");
+        if (manifest.StartBlock < Hp39giiFlashLayout.SystemBlock || end > Hp39giiFlashLayout.DataBlock)
+            throw new InvalidDataException("HP 39GII raw restore only supports complete blocks 31..159.");
+        long expected = (long)manifest.BlockCount * deviceGeometry.BlockSizeBytes;
+        if (manifest.ImageSizeBytes != expected)
+            throw new InvalidDataException("Backup image size does not match its block range.");
+    }
+
+    private HidDeviceDescriptor? FindFhidDevice(DeviceDescriptor device)
+    {
+        return _hid.Enumerate(device.VendorId, device.ProductId)
+            .FirstOrDefault(d => string.Equals(d.DevicePath, device.TransportPath, StringComparison.Ordinal));
     }
 }

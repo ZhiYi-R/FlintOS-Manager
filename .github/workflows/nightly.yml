@@ -198,7 +198,7 @@ jobs:
             -p:FileVersion="$DOTNET_VER" \
             -p:InformationalVersion="$INFO_VER" \
             -o stage/FlintOS-Manager
-          cp docs/99-flintos-calculators.rules stage/FlintOS-Manager/
+          cp udev/55-flintos-calculators.rules stage/FlintOS-Manager/
           chmod +x stage/FlintOS-Manager/FlintOS.Manager.App
           mkdir -p dist
           tar -C stage -czf "dist/${ARCHIVE}" FlintOS-Manager

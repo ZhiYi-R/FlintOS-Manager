@@ -112,7 +112,7 @@
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                   <TextBlock Text="{Binding ActiveRestorePrompt}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,14,0" />
-                  <CheckBox Content="{Binding L.IncludeBootBlocks}" IsChecked="{Binding AllowProtectedRestore}" VerticalAlignment="Center" />
+                  <CheckBox Content="{Binding L.IncludeBootBlocks}" IsChecked="{Binding AllowProtectedRestore}" IsVisible="{Binding CanToggleProtectedRestore}" VerticalAlignment="Center" />
                 </WrapPanel>
                 <Button Grid.Column="1"
                         Content="{Binding L.Confirm}"

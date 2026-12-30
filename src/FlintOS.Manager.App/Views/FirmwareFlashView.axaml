@@ -69,13 +69,21 @@
                 <Border Classes="PropRowLast">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
-                      <CheckBox Content="{Binding L.RamBootFirst}" IsChecked="{Binding BootLoaderToRamFirst}" />
-                      <CheckBox Content="{Binding L.RebootAfterFlash}" IsChecked="{Binding RebootAfterFlash}" />
+                      <CheckBox Content="{Binding L.RebootAfterFlash}" IsChecked="{Binding RebootAfterFlash}" IsVisible="{Binding !Is39giiBootRom}" />
+                      <TextBlock Classes="Muted" FontSize="12" Text="{Binding L.BootRomMaintenanceHint}" IsVisible="{Binding Is39giiBootRom}" TextWrapping="Wrap" />
                     </StackPanel>
                     <Button Grid.Column="1"
                             Content="{Binding L.StartFlash}"
                             Command="{Binding RequestFlashConfirmationCommand}"
                             IsEnabled="{Binding CanFlash39gii}"
+                            IsVisible="{Binding !Is39giiBootRom}"
+                            Classes="PrimaryAction"
+                            MinWidth="100" />
+                    <Button Grid.Column="1"
+                            Content="{Binding L.BootRam}"
+                            Command="{Binding Boot39giiRamCommand}"
+                            IsEnabled="{Binding CanBoot39giiRam}"
+                            IsVisible="{Binding Is39giiBootRom}"
                             Classes="PrimaryAction"
                             MinWidth="100" />
                   </Grid>
@@ -127,24 +135,41 @@
                 </Grid>
               </Border>
 
+              <Border Classes="BannerWarn"
+                      Classes.danger="{Binding IsPrimeConfirmDestructive}"
+                      IsVisible="{Binding ConfirmPrimeActionVisible}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Text="{Binding ConfirmPrimePrompt}" VerticalAlignment="Center" FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmPrimeActionCommand}" Classes="PrimaryAction Compact" IsVisible="{Binding !IsPrimeConfirmDestructive}" />
+                  <Button Grid.Column="1" Content="{Binding L.Confirm}" Command="{Binding ConfirmPrimeActionCommand}" Classes="DestructiveAction Compact" IsVisible="{Binding IsPrimeConfirmDestructive}" />
+                  <Button Grid.Column="2" Content="{Binding L.Cancel}" Command="{Binding CancelPrimeActionCommand}" Classes="Ghost Compact" />
+                </Grid>
+              </Border>
+
               <StackPanel Spacing="6" IsVisible="{Binding HasProgress}">
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6" />
                 <TextBlock Classes="Mono Muted" FontSize="12" Text="{Binding ProgressDetail}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
 
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                 <Button Grid.Column="0" Content="{Binding L.FillLocalBuild}" Command="{Binding AutoFillPrimeBuildCommand}" Classes="Ghost Compact" Padding="0,5" />
                 <Button Grid.Column="2"
+                        Content="{Binding L.FormatFat}"
+                        Command="{Binding RequestPrimeFormatFatCommand}"
+                        IsEnabled="{Binding CanFormatPrimeFat}"
+                        IsVisible="{Binding ShowPrimeFhidFormatFat}"
+                        Classes="DestructiveOutline Compact" />
+                <Button Grid.Column="3"
                         Content="{Binding L.EnterBootloader}"
                         Command="{Binding PrimeRebootBootloaderCommand}"
                         IsEnabled="{Binding CanPrimeRebootBootloader}"
                         Classes="OutlineAction Compact" />
-                <Button Grid.Column="3"
+                <Button Grid.Column="4"
                         Content="{Binding L.PrimeRamBoot}"
                         Command="{Binding PrimeRamBootCommand}"
                         IsEnabled="{Binding CanPrimeRamBoot}"
                         Classes="OutlineAction Compact" />
-                <Button Grid.Column="4"
+                <Button Grid.Column="5"
                         Content="{Binding L.PrimeOtaFlash}"
                         Command="{Binding RequestPrimeOtaConfirmationCommand}"
                         IsEnabled="{Binding CanPrimeOta}"

@@ -166,6 +166,7 @@ public sealed partial class LocalizationService : ObservableObject
     public string FillLocalBuild => T("填充本地构建", "Load Local Build");
     public string RamBootFirst => T("BootROM 先 RAM 引导", "RAM-boot loader first");
     public string RebootAfterFlash => T("烧录后重启", "Reboot after flash");
+    public string BootRomMaintenanceHint => T("OSLoader 启动时按住 F3 进入维护模式，然后选择新的 HID 设备再烧录/备份", "Hold F3 while OSLoader starts to enter maintenance, then select the new HID device before flashing/backup");
     public string ConfirmFlashPrompt => T("确认写入选中镜像？", "Write selected images to Flash?");
     public string PrimeG2Warning => T("HP Prime G2 (i.MX6ULL) 不兼容 G1 固件", "HP Prime G2 (i.MX6ULL) is incompatible with G1 firmware");
     public string PrimeOtaTitle => T("HID OTA 刷写与 RAM 引导", "HID OTA & RAM Boot");
@@ -193,7 +194,7 @@ public sealed partial class LocalizationService : ObservableObject
 
     // Remote Calc
     public string RemoteCalcHint => T("在连接的 FlintOS 设备前台同步执行表达式求值", "Evaluate expressions synchronously on the calculator screen");
-    public string RemoteCalcDisconnected => T("请连接运行 FlintOS HID (CAFE:4004 / CAFE:4007) 的设备", "Connect a device running FlintOS HID (CAFE:4004 / CAFE:4007)");
+    public string RemoteCalcDisconnected => T("请连接运行 FlintOS 的设备", "Connect a calculator running FlintOS over USB");
     public string RemoteCalcExprPlaceholder => T("输入表达式，例如 expand((x+1)^3) 或 integrate(sin(x),x)", "Enter expression, e.g. expand((x+1)^3) or integrate(sin(x),x)");
     public string RunCalc => T("执行计算", "Evaluate");
     public string AbortCalc => T("中止", "Abort");
@@ -215,7 +216,7 @@ public sealed partial class LocalizationService : ObservableObject
     public string Delete => T("删除", "Delete");
     public string ConfirmDeletePrompt => T("删除选中项？", "Delete selected item?");
     public string NoFileSystem => T("未挂载文件系统", "No filesystem mounted");
-    public string NoFileSystemHint => T("连接处于 USB MSC 或 Prime Bootloader 模式的设备以浏览文件", "Connect a device in USB MSC or Prime Bootloader mode.");
+    public string NoFileSystemHint => T("连接已挂载文件系统的设备以浏览文件", "Connect a device with a mounted filesystem.");
     public string NoFileSystemEdbHint => T("当前设备处于 EDB Loader 模式，切换至 USB MSC 后即可管理用户文件", "Device is in EDB Loader mode. Switch to USB MSC to browse files.");
     public string ColName => T("名称", "Name");
     public string ColModified => T("修改时间", "Modified");

@@ -158,7 +158,7 @@ public sealed partial class OverviewViewModel : PageViewModelBase
         if (device.HasCapability(DeviceCapabilities.NandSelfTest)) CapabilityTags.Add("SELF-TEST");
         if (device.HasCapability(DeviceCapabilities.ManageFiles))
         {
-            CapabilityTags.Add(device.Mode == DeviceConnectionMode.PrimeStage2Loader ? "FAT16 RO" : "FILES RW");
+            CapabilityTags.Add(device.HasCapability(DeviceCapabilities.WriteFiles) ? "FILES RW" : "FILES RO");
         }
         if (device.HasCapability(DeviceCapabilities.SwitchToMsc)) CapabilityTags.Add("MSC");
     }

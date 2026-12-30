@@ -54,8 +54,9 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
     public bool CanStartBackupNow => CanBackup && !IsBusy;
     public bool CanRestoreNow => IsRestoreSupported && !IsBusy && SelectedArchive is not null;
     public bool CanVerifySelected => !IsBusy && SelectedArchive is not null;
-    public bool IsHighDangerRestore => AllowProtectedRestore;
-    public string ActiveRestorePrompt => AllowProtectedRestore ? L.ConfirmRestoreDangerPrompt : L.ConfirmRestorePrompt;
+    public bool CanToggleProtectedRestore => Device?.Mode == DeviceConnectionMode.EdbLoader;
+    public bool IsHighDangerRestore => CanToggleProtectedRestore && AllowProtectedRestore;
+    public string ActiveRestorePrompt => IsHighDangerRestore ? L.ConfirmRestoreDangerPrompt : L.ConfirmRestorePrompt;
     public string ArchiveCountText => Archives.Count.ToString();
 
     partial void OnIsBusyChanged(bool value)
@@ -107,9 +108,13 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
         bool isLogical = device?.HasCapability(DeviceCapabilities.BackupLogical) == true;
         CanBackup = IsRawSupported || isLogical;
         ShowRamLoaderRow = device?.Model == CalculatorModel.Hp39gii && device.Mode == DeviceConnectionMode.BootRomHid;
+        AllowProtectedRestore = false;
         ConfirmRestoreVisible = false;
         OnPropertyChanged(nameof(CanStartBackupNow));
         OnPropertyChanged(nameof(CanRestoreNow));
+        OnPropertyChanged(nameof(CanToggleProtectedRestore));
+        OnPropertyChanged(nameof(IsHighDangerRestore));
+        OnPropertyChanged(nameof(ActiveRestorePrompt));
     }
 
     public void UpdateProgress(FlashOperationProgress p)
@@ -131,6 +136,8 @@ public sealed partial class FlashBackupViewModel : PageViewModelBase
         "Wait EDB" => "等待 EDB",
         "Enter Bootloader" => "进入 Bootloader",
         "Verify SHA-256" => "校验 SHA-256",
+        "Reading" => "读取中",
+        "Writing" => "写入中",
         _ => stage,
     };
 

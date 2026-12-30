@@ -28,18 +28,26 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [ObservableProperty] private bool _isBusy;
 
     public bool Is39giiSelected => !IsPrimeSelected;
-    public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } && !IsUnsupportedPrimeG2 && !IsBusy;
+    public bool Is39giiBootRom => Device is { Model: CalculatorModel.Hp39gii, Mode: DeviceConnectionMode.BootRomHid };
+    public bool CanBoot39giiRam => Is39giiBootRom &&
+                                   Device?.HasCapability(DeviceCapabilities.BootRamLoader) == true &&
+                                   !IsBusy && !string.IsNullOrWhiteSpace(OsLoaderPath);
+    public bool CanFlash39gii => Device is { Model: CalculatorModel.Hp39gii } &&
+                                  Device.HasCapability(DeviceCapabilities.FlashFlintOs) &&
+                                  !IsUnsupportedPrimeG2 && !IsBusy;
     public bool CanFlashPrimeRecovery => IsPrimeRecoveryDevice && Device?.HasCapability(DeviceCapabilities.FlashFlintOs) == true && !IsBusy;
     public bool IsPrimeRecoveryDevice => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeRecoveryMsc };
     public bool IsPrimeFls2Device => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeStage3Os };
     public bool IsPrimeFhidDevice => Device is { Model: CalculatorModel.HpPrimeRevC, Mode: DeviceConnectionMode.FlintHidOs or DeviceConnectionMode.FlintHidBootloader };
     public bool CanPrimeOta => IsPrimeFhidDevice && Device?.HasCapability(DeviceCapabilities.OtaFlash) == true &&
                                !IsBusy && !string.IsNullOrWhiteSpace(PrimeOtaRomPath);
-    public bool CanPrimeRamBoot => IsPrimeFhidDevice && !IsBusy && !string.IsNullOrWhiteSpace(PrimeOtaRomPath);
+    public bool CanPrimeRamBoot => IsPrimeFhidDevice && Device?.HasCapability(DeviceCapabilities.BootRamLoader) == true &&
+                                   !IsBusy && !string.IsNullOrWhiteSpace(PrimeOtaRomPath);
     public bool CanPrimeRebootBootloader => IsPrimeFhidDevice && Device?.HasCapability(DeviceCapabilities.RebootBootloader) == true && !IsBusy;
     public bool CanBootPrimeRam => IsPrimeFls2Device && !IsBusy;
     public bool CanFlashPrimeOs => Device?.HasCapability(DeviceCapabilities.FlashPrimeOs) == true && !IsBusy;
     public bool CanFormatPrimeFat => Device?.HasCapability(DeviceCapabilities.FormatFat) == true && !IsBusy;
+    public bool ShowPrimeFhidFormatFat => IsPrimeFhidDevice && Device?.HasCapability(DeviceCapabilities.FormatFat) == true;
     public bool IsPrimeConfirmDestructive => _pendingPrimeAction is PrimePendingAction.FormatFat or PrimePendingAction.RestoreStock;
     public bool IsFlashOsPrimary => IsPrimeFls2Device;
     public bool IsFlashLoaderPrimary => !IsPrimeFls2Device;
@@ -69,6 +77,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     private void NotifyActionStates()
     {
         OnPropertyChanged(nameof(CanFlash39gii));
+        OnPropertyChanged(nameof(CanBoot39giiRam));
         OnPropertyChanged(nameof(CanFlashPrimeRecovery));
         OnPropertyChanged(nameof(CanBootPrimeRam));
         OnPropertyChanged(nameof(CanFlashPrimeOs));
@@ -83,7 +92,6 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [ObservableProperty] private string _osLoaderPath = string.Empty;
     [ObservableProperty] private bool _flashSystem = true;
     [ObservableProperty] private string _systemPath = string.Empty;
-    [ObservableProperty] private bool _bootLoaderToRamFirst = true;
     [ObservableProperty] private bool _rebootAfterFlash = true;
     [ObservableProperty] private bool _confirmFlashVisible;
 
@@ -103,6 +111,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
     [ObservableProperty] private bool _primeCreateZip = true;
 
     partial void OnPrimeOtaRomPathChanged(string value) => NotifyActionStates();
+    partial void OnOsLoaderPathChanged(string value) => NotifyActionStates();
 
     [ObservableProperty] private bool _hasProgress;
     [ObservableProperty] private double _progressPercent;
@@ -152,6 +161,8 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         OnPropertyChanged(nameof(IsFlashOsPrimary));
         OnPropertyChanged(nameof(IsFlashLoaderPrimary));
         OnPropertyChanged(nameof(IsPrimeFhidDevice));
+        OnPropertyChanged(nameof(ShowPrimeFhidFormatFat));
+        OnPropertyChanged(nameof(Is39giiBootRom));
         NotifyActionStates();
     }
 
@@ -171,6 +182,8 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
         "Flash NAND" => "写入 NAND",
         "Format FAT16" => "格式化 FAT16",
         "NAND Self-Test" => "NAND 自检",
+        "Writing" => "写入中",
+        "Reading" => "读取中",
         _ => stage.Replace("Flash ", "烧录 ", StringComparison.Ordinal),
     };
 
@@ -231,7 +244,7 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
             images.Add(new FirmwareImageItem("FlintOS.sys", SystemPath, Hp39giiFlashLayout.SystemPage, IsBootImage: false, Enabled: true));
         }
 
-        var spec = new FirmwarePackageSpec(Device.Model, images, BootLoaderToRamFirst, RebootAfterFlash);
+        var spec = new FirmwarePackageSpec(Device.Model, images, BootLoaderToRamFirst: false, RebootAfterFlash);
         HasProgress = true;
         ProgressPercent = 0;
 
@@ -325,6 +338,21 @@ public sealed partial class FirmwareFlashViewModel : PageViewModelBase
             var res = await backend.RebootToBootloaderAsync(targetDevice, ct).ConfigureAwait(true);
             if (!res.Success) throw new IOException(res.Message);
         }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task Boot39giiRamAsync()
+    {
+        if (!CanBoot39giiRam || Device is not { } device || RunOperation is null) return;
+        var backend = _deviceManager.GetBackend(device);
+        if (backend is null) return;
+        string path = OsLoaderPath;
+        await RunOperation(L.BootRam, async (progress, ct) =>
+        {
+            var res = await backend.BootRamLoaderAsync(device, path, progress, ct).ConfigureAwait(true);
+            if (!res.Success) throw new IOException(res.Message);
+        }).ConfigureAwait(true);
+        if (RefreshRequested is not null) await RefreshRequested().ConfigureAwait(true);
     }
 
     [RelayCommand]

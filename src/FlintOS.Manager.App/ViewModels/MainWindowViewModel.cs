@@ -55,7 +55,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool IsToneWarning => !IsToneDanger && (IsBusy || SelectedDevice?.Mode is
         DeviceConnectionMode.BootRomHid or DeviceConnectionMode.PrimeRecoveryMsc or DeviceConnectionMode.PrimeRecoveryHid);
     public bool IsToneInfo => !IsToneDanger && !IsToneWarning && SelectedDevice?.Mode is
-        DeviceConnectionMode.EdbLoader or DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.PrimeNormalHid;
+        DeviceConnectionMode.EdbLoader or DeviceConnectionMode.PrimeStage2Loader or DeviceConnectionMode.FlintHidBootloader or DeviceConnectionMode.PrimeNormalHid;
     public bool IsToneSuccess => !IsToneDanger && !IsToneWarning && !IsToneInfo && SelectedDevice is not null;
 
     public int AlertLogCount => LogLines.Count(l => l.IsWarning || l.IsError);
